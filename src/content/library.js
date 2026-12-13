@@ -41,8 +41,8 @@ export const library = [
     sourceUrl: blender("big-buck-bunny"),
     status: "ready",
     streams: [
+      // Akamai's bbb_30fps DASH is not used: it has frame counters burned into the picture.
       { protocol: "hls", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8", host: "Mux test streams" },
-      { protocol: "dash", url: "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd", host: "Akamai DASH test" },
     ],
   },
   {

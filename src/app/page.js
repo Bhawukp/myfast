@@ -1,5 +1,31 @@
-import { Watch } from "@/components/Watch.js";
+import { cookies } from "next/headers";
+import { Suspense } from "react";
+import { Watch, WatchSkeleton } from "@/components/Watch.js";
+import { channels } from "@/content/channels.js";
+import { CHANNEL_COOKIE } from "@/lib/prefsKey.js";
 
-export default function WatchPage() {
-  return <Watch />;
+const isKnownChannel = (id) => channels.some((c) => c.id === id);
+const first = (v) => (Array.isArray(v) ? v[0] : v) ?? null;
+
+export default function WatchPage({ searchParams }) {
+  return (
+    <Suspense fallback={<WatchSkeleton />}>
+      <WatchForRequest searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+/** Resolves the channel on the server (?ch= first, then the viewer's last channel) so the first paint is already right. */
+async function WatchForRequest({ searchParams }) {
+  const [params, jar] = await Promise.all([searchParams, cookies()]);
+  const linked = first(params.ch);
+  const src = first(params.src);
+  const remembered = jar.get(CHANNEL_COOKIE)?.value;
+
+  let initialChannelId = null;
+  if (isKnownChannel(linked)) initialChannelId = linked;
+  else if (!src && isKnownChannel(remembered)) initialChannelId = remembered;
+
+  const resumed = initialChannelId !== null && initialChannelId === remembered && !isKnownChannel(linked);
+  return <Watch initialChannelId={initialChannelId} customSrc={src} resumed={resumed} />;
 }

@@ -51,3 +51,12 @@ export function preferredStream(title) {
   const streams = title?.streams ?? [];
   return streams.find((s) => s.protocol === "dash") ?? streams[0] ?? null;
 }
+
+/** A title's identity colour: the channel it airs on first, otherwise a stable pick from its id. */
+export function titleTint(titleId, lineup) {
+  const airing = lineup.find((c) => c.playlist.includes(titleId));
+  if (airing) return airing.tint;
+  let hash = 0;
+  for (const ch of titleId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return TINTS[hash % TINTS.length];
+}

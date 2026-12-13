@@ -16,7 +16,7 @@ export function NavLinks() {
       {LINKS.map(({ href, label }) => {
         const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
         return (
-          <Link key={href} href={href} className={styles.link} aria-current={active ? "page" : undefined}>
+          <Link key={href} href={href} className={styles.link} data-nav aria-current={active ? "page" : undefined}>
             {label}
           </Link>
         );

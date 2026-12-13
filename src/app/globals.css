@@ -50,12 +50,25 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
+/* Focus that reads from across the room (D-pad, keyboard) */
+[data-nav]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px rgb(236 231 222 / 0.08);
+}
+
+button,
+a,
+[data-nav] {
+  -webkit-tap-highlight-color: transparent;
+}
+
 ::selection {
-  background: var(--bar-cyan);
+  background: var(--accent);
   color: var(--bg);
 }
 
@@ -138,4 +151,20 @@ button {
   border-top: 1px solid var(--line);
   color: var(--ink-3);
   font-size: var(--step--1);
+}
+
+/* 10-foot UI: a 1920px TV gets the 1280px desktop layout at 1.5x, so type and targets read from the sofa */
+@media (min-width: 1600px) {
+  :root[data-device="tv"] body {
+    zoom: 1.5;
+  }
+}
+
+:root[data-device="tv"] [data-nav]:focus-visible {
+  outline-width: 3px;
+  box-shadow: 0 0 0 8px rgb(236 231 222 / 0.12), 0 18px 40px -12px rgb(0 0 0 / 0.9);
+}
+
+.site-footer {
+  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }

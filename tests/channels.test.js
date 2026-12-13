@@ -44,7 +44,7 @@ test("rejects duplicates, bad fields and unpackaged or unknown titles", () => {
 });
 
 test("preferredStream picks DASH, falls back to the first stream, or null", () => {
-  assert.equal(preferredStream(titleById["big-buck-bunny"]).protocol, "dash");
+  assert.equal(preferredStream(titleById["tears-of-steel"]).protocol, "dash");
   assert.equal(preferredStream({ streams: [{ protocol: "hls", url: "x" }] }).protocol, "hls");
   assert.equal(preferredStream(titleById["elephants-dream"]), null);
 });

@@ -11,7 +11,25 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  height: 56px;
+  height: calc(var(--header-h) + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Thin accent line that takes the colour of the channel on air */
+.header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent);
+  opacity: 0.45;
+}
+
+/* Phones: the header scrolls away so the pinned player gets the whole top of the screen */
+@media (max-width: 699px), (orientation: landscape) and (max-height: 520px) {
+  .header {
+    position: relative;
+  }
 }
 
 .wordmark {
@@ -24,6 +42,11 @@
 .mark {
   width: 22px;
   height: 16px;
+  transition: transform var(--dur) var(--ease-spring);
+}
+
+.wordmark:hover .mark {
+  transform: scaleY(1.2);
 }
 
 .name {

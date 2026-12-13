@@ -1,13 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { Ambient } from "@/components/Ambient.js";
 import { BarsMark } from "@/components/BarsMark.js";
-import { FullscreenIcon, MutedIcon, PauseIcon, PlayIcon, SoundIcon } from "@/components/icons.js";
+import {
+  ChannelDownIcon,
+  ChannelUpIcon,
+  CloseIcon,
+  ExitFullscreenIcon,
+  FullscreenIcon,
+  MutedIcon,
+  PauseIcon,
+  PipIcon,
+  PlayIcon,
+  SoundIcon,
+  StatsIcon,
+} from "@/components/icons.js";
 import { formatRuntime } from "@/lib/manifest.js";
 import { describePlaybackError, LOAD_INTERRUPTED } from "@/lib/playerErrors.js";
 import styles from "./Player.module.css";
 
-function formatBitrate(bps) {
+const HIDE_AFTER_MS = 2800;
+const SWIPE_MIN_PX = 56;
+const CLICK_DELAY_MS = 220;
+
+export function formatBitrate(bps) {
   if (!Number.isFinite(bps) || bps <= 0) return null;
   return bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mbps` : `${Math.round(bps / 1e3)} kbps`;
 }
@@ -16,25 +34,82 @@ function isTyping(target) {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
+const noSubscribe = () => () => {};
+const usePipSupported = () =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => !!document.pictureInPictureEnabled,
+    () => false,
+  );
+
+async function startPlayback(video, sound) {
+  if (!video) return;
+  video.volume = sound.volume;
+  if (sound.on) {
+    video.muted = false;
+    try {
+      await video.play();
+      return;
+    } catch {
+      // Autoplay with sound was blocked; fall back to muted. The saved preference is left alone.
+    }
+  }
+  video.muted = true;
+  video.play().catch(() => {});
+}
+
+function toggleFullscreen(frame, video) {
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.().catch(() => {});
+  } else if (frame?.requestFullscreen) {
+    frame
+      .requestFullscreen({ navigationUI: "hide" })
+      .then(() => screen.orientation?.lock?.("landscape").catch(() => {}))
+      .catch(() => {});
+  } else {
+    video?.webkitEnterFullscreen?.();
+  }
+}
+
 /**
- * Shaka-backed player with TV-style chrome. `tuningLabel` is shown on the colour-bar card while
- * a new source loads; `overlay` renders above the video (e.g. the lower third).
+ * Shaka-backed TV player.
+ * - `hud` renders above everything (channel number OSD), `overlay` only while a picture is on screen.
+ * - `onZap(step)` enables channel up/down buttons and swipe-to-zap.
  */
-export function Player({ src, protocol, tuningLabel, overlay }) {
+export function Player({ src, protocol, label, poster, hud, overlay, sound, onSoundChange, onZap, zapLabels }) {
   const frameRef = useRef(null);
   const videoRef = useRef(null);
   const playerRef = useRef(null);
+  const soundRef = useRef(sound);
+  const zapStartRef = useRef(0);
+  const hideTimer = useRef(0);
+  const clickTimer = useRef(0);
+  const pointerRef = useRef(null);
+
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(null);
   const [failure, setFailure] = useState(null);
   const [paused, setPaused] = useState(true);
   const [muted, setMuted] = useState(true);
+  const [volume, setVolume] = useState(1);
   const [buffering, setBuffering] = useState(false);
   const [time, setTime] = useState({ position: 0, duration: 0 });
-  const [rendition, setRendition] = useState(null);
+  const [stats, setStats] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [zapMs, setZapMs] = useState(null);
+  const [idle, setIdle] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const pipSupported = usePipSupported();
 
   const error = failure && (failure.global || failure.src === src) ? failure.info : null;
   const tuning = !error && loaded !== src;
+  const chromeVisible = !idle || paused || tuning || !!error || hovering || statsOpen;
+
+  useEffect(() => {
+    soundRef.current = sound;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +119,7 @@ export function Player({ src, protocol, tuningLabel, overlay }) {
       const shaka = mod.Player ? mod : mod.default;
       shaka.polyfill.installAll();
       if (!shaka.Player.isBrowserSupported()) {
-        if (!cancelled) setFailure({ src: undefined, info: describePlaybackError({ code: "UNSUPPORTED" }), global: true });
+        if (!cancelled) setFailure({ global: true, info: describePlaybackError({ code: "UNSUPPORTED" }) });
         return;
       }
       player = new shaka.Player();
@@ -70,12 +145,13 @@ export function Player({ src, protocol, tuningLabel, overlay }) {
     const player = playerRef.current;
     if (!ready || !player || !src) return;
     let stale = false;
+    zapStartRef.current = performance.now();
     player
       .load(src)
       .then(() => {
         if (stale) return;
         setLoaded(src);
-        videoRef.current?.play().catch(() => {});
+        startPlayback(videoRef.current, soundRef.current);
       })
       .catch((err) => {
         if (stale || err?.code === LOAD_INTERRUPTED) return;
@@ -89,30 +165,46 @@ export function Player({ src, protocol, tuningLabel, overlay }) {
   useEffect(() => {
     if (!ready) return;
     const id = setInterval(() => {
-      const stats = playerRef.current?.getStats();
-      if (stats && stats.height > 0) setRendition({ height: stats.height, bitrate: stats.streamBandwidth });
+      const player = playerRef.current;
+      const video = videoRef.current;
+      if (!player || !video || document.hidden) return;
+      const s = player.getStats();
+      const active = player.getVariantTracks().find((t) => t.active);
+      let ahead = 0;
+      for (let i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= video.currentTime + 0.25 && video.buffered.end(i) >= video.currentTime) {
+          ahead = video.buffered.end(i) - video.currentTime;
+        }
+      }
+      setStats({
+        width: s.width,
+        height: s.height,
+        bandwidth: s.streamBandwidth,
+        estimate: s.estimatedBandwidth,
+        dropped: s.droppedFrames,
+        decoded: s.decodedFrames,
+        buffer: ahead,
+        codecs: active ? [active.videoCodec, active.audioCodec].filter(Boolean).join(" · ") : null,
+      });
+      setHistory((h) => [...h.slice(-39), ahead]);
     }, 1000);
     return () => clearInterval(id);
   }, [ready]);
 
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-      const video = videoRef.current;
-      if (!video) return;
-      const key = e.key.toLowerCase();
-      if (key === "k" || (key === " " && e.target === document.body)) {
-        e.preventDefault();
-        if (video.paused) video.play().catch(() => {});
-        else video.pause();
-      } else if (key === "m") {
-        video.muted = !video.muted;
-      } else if (key === "f") {
-        toggleFullscreen(frameRef.current);
-      }
+    const onChange = () => setFullscreen(document.fullscreenElement === frameRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      clearTimeout(hideTimer.current);
+      clearTimeout(clickTimer.current);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const poke = useCallback(() => {
+    setIdle(false);
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setIdle(true), HIDE_AFTER_MS);
   }, []);
 
   const togglePlay = () => {
@@ -121,122 +213,328 @@ export function Player({ src, protocol, tuningLabel, overlay }) {
     if (video.paused) video.play().catch(() => {});
     else video.pause();
   };
-  const toggleMute = () => {
+
+  const setSound = (on) => {
     const video = videoRef.current;
-    if (video) video.muted = !video.muted;
+    if (!video) return;
+    if (on && video.volume === 0) video.volume = 0.6;
+    video.muted = !on;
+    onSoundChange?.({ on, volume: video.volume });
   };
+
+  const changeVolume = (value) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.volume = value;
+    video.muted = value === 0;
+    onSoundChange?.({ on: value > 0, volume: value });
+  };
+
+  const togglePip = async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await videoRef.current?.requestPictureInPicture();
+    } catch {
+      // Not allowed right now (e.g. before metadata); nothing to do.
+    }
+  };
+
+  const onKey = useEffectEvent((e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+    poke();
+    const onSurface = e.target === document.body || e.target === frameRef.current;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (key === "k" || key === "MediaPlayPause" || (key === " " && onSurface)) {
+      e.preventDefault();
+      togglePlay();
+    } else if (key === "MediaPlay") videoRef.current?.play().catch(() => {});
+    else if (key === "MediaPause") videoRef.current?.pause();
+    else if (key === "m") setSound(videoRef.current?.muted ?? true);
+    else if (key === "f") toggleFullscreen(frameRef.current, videoRef.current);
+    else if (key === "p" && pipSupported) togglePip();
+    else if (key === "i") setStatsOpen((o) => !o);
+  });
+
+  useEffect(() => {
+    const handler = (e) => onKey(e);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
+
+  const onPointerDown = (e) => {
+    if (e.target.closest("[data-controls]")) return;
+    pointerRef.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, type: e.pointerType };
+  };
+
+  const onPointerUp = (e) => {
+    const start = pointerRef.current;
+    pointerRef.current = null;
+    if (!start || e.target.closest("[data-controls]")) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+
+    if (start.type !== "mouse") {
+      const swiped = Math.abs(dx) > SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy) * 1.5 && e.timeStamp - start.t < 800;
+      if (swiped && onZap) onZap(dx < 0 ? 1 : -1, "swipe");
+      else if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+        if (chromeVisible && !paused) {
+          clearTimeout(hideTimer.current);
+          setIdle(true);
+        } else poke();
+      }
+      return;
+    }
+    if (e.button !== 0) return;
+    clearTimeout(clickTimer.current);
+    clickTimer.current = setTimeout(() => {
+      togglePlay();
+      poke();
+    }, CLICK_DELAY_MS);
+  };
+
+  const onDoubleClick = (e) => {
+    if (e.target.closest("[data-controls]")) return;
+    clearTimeout(clickTimer.current);
+    toggleFullscreen(frameRef.current, videoRef.current);
+  };
+
   const progress = time.duration > 0 ? Math.min(1, time.position / time.duration) : 0;
-  const bitrate = formatBitrate(rendition?.bitrate);
+  const buffered = time.duration > 0 && stats ? Math.min(1, (time.position + stats.buffer) / time.duration) : 0;
+  const showPicture = !tuning && !error;
+  const quality = stats?.height > 0 && !tuning ? `${stats.height}p` : null;
 
   return (
-    <div className={styles.player}>
-      <div ref={frameRef} className={styles.frame} data-tuning={tuning || undefined}>
+    <div className={styles.root} data-tuning={tuning || undefined}>
+      <Ambient videoRef={videoRef} className={styles.ambient} />
+
+      <div
+        ref={frameRef}
+        className={styles.frame}
+        data-nav="player"
+        data-chrome={chromeVisible ? "on" : "off"}
+        tabIndex={0}
+        role="region"
+        aria-roledescription="video player"
+        aria-label={label ? `Player: ${label}` : "Player"}
+        aria-keyshortcuts="K M F P I ArrowUp ArrowDown"
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerMove={(e) => e.pointerType === "mouse" && poke()}
+        onDoubleClick={onDoubleClick}
+      >
         <video
           ref={videoRef}
           className={styles.video}
           muted
-          autoPlay
           playsInline
-          onPlay={() => setPaused(false)}
+          onPlay={() => {
+            setPaused(false);
+            poke();
+          }}
           onPause={() => setPaused(true)}
-          onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
-          onTimeUpdate={(e) => setTime({ position: e.currentTarget.currentTime, duration: e.currentTarget.duration })}
+          onPlaying={() => {
+            if (!zapStartRef.current) return;
+            setZapMs(Math.round(performance.now() - zapStartRef.current));
+            zapStartRef.current = 0;
+          }}
+          onVolumeChange={(e) => {
+            setMuted(e.currentTarget.muted);
+            setVolume(e.currentTarget.volume);
+          }}
+          onTimeUpdate={(e) => {
+            const { currentTime, duration } = e.currentTarget;
+            setTime({ position: currentTime, duration });
+          }}
           onDurationChange={(e) => {
             const duration = e.currentTarget.duration;
             setTime((t) => ({ ...t, duration }));
           }}
-          onDoubleClick={() => toggleFullscreen(frameRef.current)}
         />
 
-        {!tuning && !error && overlay}
+        {showPicture && overlay}
 
         {tuning && (
           <div className={styles.tuning} role="status" aria-live="polite">
-            <BarsMark className={styles.bars} stretch />
+            {poster ? (
+              <Image src={poster} alt="" fill preload sizes="(min-width: 1100px) 70vw, 100vw" placeholder="blur" className={styles.poster} />
+            ) : (
+              <BarsMark className={styles.bars} stretch />
+            )}
             <p className={styles.tuningText}>
+              <span className={styles.tuningRing} aria-hidden="true" />
               <span className="label">Tuning</span>
-              {tuningLabel && <span className={styles.tuningLabel}>{tuningLabel}</span>}
+              {label && <span className={styles.tuningLabel}>{label}</span>}
             </p>
           </div>
         )}
-
-        {!tuning && buffering && !error && <div className={styles.spinner} role="status" aria-label="Buffering" />}
 
         {error && (
           <div className={styles.error} role="alert">
-            <span className="label">Signal lost</span>
-            <p className={styles.errorMessage}>{error.message}</p>
-            <p className={`tabular ${styles.errorCode}`}>
-              {error.category} · {error.code}
-            </p>
+            <BarsMark className={styles.errorBars} stretch />
+            <div className={styles.errorBody}>
+              <span className="label">Signal lost</span>
+              <p className={styles.errorMessage}>{error.message}</p>
+              <p className={`tabular ${styles.errorCode}`}>
+                {error.category} · {error.code}
+              </p>
+            </div>
           </div>
         )}
 
-        {!tuning && !error && muted && (
-          <button type="button" className={styles.unmute} onClick={toggleMute}>
-            <MutedIcon />
-            <span>Sound off</span>
-          </button>
-        )}
-      </div>
+        <div key={src} className={styles.noise} aria-hidden="true" />
 
-      <div className={styles.controls}>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={togglePlay}
-          aria-label={paused ? "Play (K)" : "Pause (K)"}
-          title={paused ? "Play (K)" : "Pause (K)"}
-          disabled={tuning || !!error}
-        >
-          {paused ? <PlayIcon /> : <PauseIcon />}
-        </button>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={toggleMute}
-          aria-label={muted ? "Unmute (M)" : "Mute (M)"}
-          title={muted ? "Unmute (M)" : "Mute (M)"}
-        >
-          {muted ? <MutedIcon /> : <SoundIcon />}
-        </button>
+        {showPicture && buffering && <div className={styles.spinner} role="status" aria-label="Buffering" />}
 
-        <div className={styles.progressWrap}>
-          <span className={`tabular ${styles.time}`}>{formatRuntime(time.position)}</span>
-          <div
-            className={styles.progress}
-            role="progressbar"
-            aria-label="Programme progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress * 100)}
-          >
-            <span className={styles.progressFill} style={{ transform: `scaleX(${progress})` }} />
+        {hud}
+
+        <div
+          className={styles.chrome}
+          data-controls
+          onPointerEnter={(e) => e.pointerType === "mouse" && setHovering(true)}
+          onPointerLeave={() => setHovering(false)}
+          onFocus={poke}
+        >
+          {showPicture && muted && (
+            <button type="button" className={styles.unmute} onClick={() => setSound(true)}>
+              <MutedIcon />
+              <span>Tap for sound</span>
+            </button>
+          )}
+
+          {showPicture && paused && (
+            <button type="button" className={styles.bigPlay} onClick={togglePlay} aria-label="Play">
+              <PlayIcon />
+            </button>
+          )}
+
+          <div className={styles.bar}>
+            <div className={styles.progress} aria-hidden="true">
+              <span className={styles.progressBuffered} style={{ transform: `scaleX(${buffered})` }} />
+              <span className={styles.progressFill} style={{ transform: `scaleX(${progress})` }} />
+            </div>
+
+            <div className={styles.row}>
+              <IconButton label={paused ? "Play" : "Pause"} shortcut="K" onClick={togglePlay} disabled={!showPicture}>
+                {paused ? <PlayIcon /> : <PauseIcon />}
+              </IconButton>
+
+              {onZap && (
+                <span className={styles.zapGroup}>
+                  <IconButton label={`Previous channel${zapLabels?.prev ? `: ${zapLabels.prev}` : ""}`} shortcut="↑" onClick={() => onZap(-1, "button")}>
+                    <ChannelUpIcon />
+                  </IconButton>
+                  <span className={`label ${styles.ch}`} aria-hidden="true">
+                    CH
+                  </span>
+                  <IconButton label={`Next channel${zapLabels?.next ? `: ${zapLabels.next}` : ""}`} shortcut="↓" onClick={() => onZap(1, "button")}>
+                    <ChannelDownIcon />
+                  </IconButton>
+                </span>
+              )}
+
+              <span className={styles.volume}>
+                <IconButton label={muted ? "Unmute" : "Mute"} shortcut="M" onClick={() => setSound(muted)}>
+                  {muted ? <MutedIcon /> : <SoundIcon />}
+                </IconButton>
+                <input
+                  type="range"
+                  className={styles.slider}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={muted ? 0 : volume}
+                  onChange={(e) => changeVolume(Number(e.target.value))}
+                  aria-label="Volume"
+                  style={{ "--fill": `${(muted ? 0 : volume) * 100}%` }}
+                />
+              </span>
+
+              <span className={`tabular ${styles.time}`}>
+                {formatRuntime(time.position)}
+                <span className={styles.timeTotal}> / {formatRuntime(time.duration || null)}</span>
+              </span>
+
+              <span className={styles.spacer} />
+
+              {quality && (
+                <span className={`tabular ${styles.quality}`} title={[protocol?.toUpperCase(), formatBitrate(stats?.bandwidth)].filter(Boolean).join(" · ")}>
+                  {quality}
+                </span>
+              )}
+              <IconButton label="Stats for nerds" shortcut="I" onClick={() => setStatsOpen((o) => !o)} pressed={statsOpen}>
+                <StatsIcon />
+              </IconButton>
+              {pipSupported && (
+                <IconButton label="Picture in picture" shortcut="P" onClick={togglePip} disabled={!showPicture}>
+                  <PipIcon />
+                </IconButton>
+              )}
+              <IconButton label={fullscreen ? "Exit full screen" : "Full screen"} shortcut="F" onClick={() => toggleFullscreen(frameRef.current, videoRef.current)}>
+                {fullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
+              </IconButton>
+            </div>
           </div>
-          <span className={`tabular ${styles.time} ${styles.timeMuted}`}>{formatRuntime(time.duration || null)}</span>
         </div>
 
-        <p className={`tabular ${styles.stats}`} aria-label="Stream quality">
-          {protocol && <span className={styles.protocol}>{protocol.toUpperCase()}</span>}
-          {rendition && !tuning ? (
-            <span>
-              {rendition.height}p{bitrate && <span className={styles.dim}> · {bitrate}</span>}
-            </span>
-          ) : (
-            <span className={styles.dim}>—</span>
-          )}
-        </p>
-
-        <button type="button" className={styles.button} onClick={() => toggleFullscreen(frameRef.current)} aria-label="Full screen (F)" title="Full screen (F)">
-          <FullscreenIcon />
-        </button>
+        {statsOpen && (
+          <StatsPanel stats={stats} history={history} protocol={protocol} zapMs={zapMs} label={label} onClose={() => setStatsOpen(false)} />
+        )}
       </div>
     </div>
   );
 }
 
-function toggleFullscreen(el) {
-  if (!el) return;
-  if (document.fullscreenElement) document.exitFullscreen?.();
-  else el.requestFullscreen?.().catch(() => {});
+function IconButton({ label, shortcut, onClick, disabled, pressed, children }) {
+  return (
+    <button
+      type="button"
+      className={styles.button}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      aria-pressed={pressed}
+      title={shortcut ? `${label} (${shortcut})` : label}
+      data-nav
+    >
+      {children}
+    </button>
+  );
+}
+
+function StatsPanel({ stats, history, protocol, zapMs, label, onClose }) {
+  const max = Math.max(20, ...history);
+  const points = history.map((v, i) => `${(i / 39) * 100},${30 - (v / max) * 28}`).join(" ");
+  const rows = [
+    ["Channel", label ?? "—"],
+    ["Protocol", protocol?.toUpperCase() ?? "—"],
+    ["Resolution", stats?.width ? `${stats.width}×${stats.height}` : "—"],
+    ["Codecs", stats?.codecs ?? "—"],
+    ["Variant bitrate", formatBitrate(stats?.bandwidth) ?? "—"],
+    ["Est. bandwidth", formatBitrate(stats?.estimate) ?? "—"],
+    ["Buffer ahead", stats ? `${stats.buffer.toFixed(1)} s` : "—"],
+    ["Dropped frames", stats ? `${stats.dropped} / ${stats.decoded}` : "—"],
+    ["Zap time", zapMs != null ? `${zapMs} ms` : "—"],
+  ];
+  return (
+    <aside className={styles.statsPanel} data-controls aria-label="Stats for nerds">
+      <header className={styles.statsHead}>
+        <span className="label">Stats for nerds</span>
+        <button type="button" className={styles.statsClose} onClick={onClose} aria-label="Close stats" data-nav>
+          <CloseIcon />
+        </button>
+      </header>
+      <dl className={styles.statsList}>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd className="tabular">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <svg className={styles.spark} viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points={points} />
+      </svg>
+      <p className={`label ${styles.sparkLabel}`}>Buffer, last 40 s</p>
+    </aside>
+  );
 }

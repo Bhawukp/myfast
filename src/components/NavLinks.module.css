@@ -29,5 +29,5 @@
   position: absolute;
   inset: auto 0 -1px;
   height: 2px;
-  background: var(--ink);
+  background: var(--accent);
 }
