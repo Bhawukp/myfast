@@ -1,0 +1,300 @@
+.player {
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  overflow: hidden;
+}
+
+.frame:fullscreen {
+  aspect-ratio: auto;
+}
+
+.video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* Tuning: the colour-bar card every station shows between programmes */
+.tuning {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  animation: fade-in var(--dur) var(--ease-out);
+}
+
+.bars {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 67%;
+  opacity: 0.78;
+}
+
+/* SMPTE layout: castellation strip, then the -I / white / +Q / PLUGE row */
+.tuning::before,
+.tuning::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  opacity: 0.78;
+}
+
+.tuning::before {
+  top: 67%;
+  height: 8%;
+  background: linear-gradient(
+    90deg,
+    var(--bar-blue) 0 16.667%,
+    #111215 16.667% 33.333%,
+    var(--bar-magenta) 33.333% 50%,
+    #111215 50% 66.667%,
+    var(--bar-cyan) 66.667% 83.333%,
+    #111215 83.333%
+  );
+}
+
+.tuning::after {
+  top: 75%;
+  bottom: 0;
+  background: linear-gradient(
+    90deg,
+    #12233f 0 20%,
+    #d9d4ca 20% 40%,
+    #2b1846 40% 60%,
+    #0c0d0f 60% 80%,
+    #08090a 80% 86.667%,
+    #0c0d0f 86.667% 93.333%,
+    #16171a 93.333%
+  );
+}
+
+.tuningText {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: var(--space-3) var(--space-5);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+}
+
+.tuningText :global(.label) {
+  color: var(--ink-2);
+}
+
+.tuningText :global(.label)::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--tally);
+  vertical-align: 1px;
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+.tuningLabel {
+  font-size: var(--step-1);
+  font-weight: 700;
+  font-variation-settings: "wdth" 72;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  border: 2px solid rgb(236 231 222 / 0.2);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: clamp(var(--space-5), 6%, var(--space-8));
+  background: var(--bg);
+}
+
+.error :global(.label) {
+  color: var(--tally);
+}
+
+.errorMessage {
+  max-width: 34ch;
+  font-size: var(--step-2);
+  font-weight: 600;
+  font-variation-settings: "wdth" 85;
+  line-height: 1.2;
+}
+
+.errorCode {
+  font-size: var(--step--1);
+  color: var(--ink-3);
+}
+
+.unmute {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px 12px 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgb(12 13 15 / 0.8);
+  font-size: var(--step--1);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+
+.unmute:hover {
+  background: var(--bg);
+}
+
+/* Control bar */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color var(--dur-fast), background var(--dur-fast);
+}
+
+.button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface-3);
+}
+
+.button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.progressWrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-inline: var(--space-3);
+}
+
+.progress {
+  position: relative;
+  flex: 1;
+  height: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.progressFill {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  transform-origin: left;
+  transition: transform 250ms linear;
+}
+
+.time {
+  font-size: 12px;
+  color: var(--ink-2);
+  min-width: 4ch;
+}
+
+.timeMuted {
+  color: var(--ink-4);
+}
+
+.stats {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.protocol {
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.dim {
+  color: var(--ink-3);
+}
+
+@media (max-width: 640px) {
+  .stats {
+    display: none;
+  }
+
+  .time.timeMuted {
+    display: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -1,0 +1,73 @@
+/*
+ * MyFAST design tokens.
+ * Identity: a broadcast control room. Near-black graphite, warm paper-white type, hairlines
+ * instead of shadows, and the SMPTE colour-bar palette as channel identities. Red is reserved
+ * for the tally (on-air) signal only.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #0c0d0f;
+  --surface: #131518;
+  --surface-2: #1a1d21;
+  --surface-3: #22262b;
+  --line: rgb(236 231 222 / 0.09);
+  --line-strong: rgb(236 231 222 / 0.18);
+
+  /* Type */
+  --ink: #ece7de;
+  --ink-2: #b9b4ab;
+  --ink-3: #8a867e;
+  --ink-4: #5d5a54;
+
+  /* Signal */
+  --tally: #ff4d2e;
+  --ok: #5fae63;
+  --focus: #ece7de;
+
+  /* SMPTE bars, tuned for a dark UI */
+  --bar-yellow: #d8c04a;
+  --bar-cyan: #45b5c4;
+  --bar-green: #5fae63;
+  --bar-magenta: #b9508a;
+  --bar-red: #d2553c;
+  --bar-blue: #4f6bd6;
+
+  /* Type families */
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Scale */
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.125rem;
+  --step-2: 1.5rem;
+  --step-3: clamp(1.75rem, 1.2rem + 1.8vw, 2.5rem);
+  --step-4: clamp(2.25rem, 1.4rem + 3vw, 3.75rem);
+
+  /* Space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+
+  --radius: 3px;
+  --gutter: clamp(16px, 3vw, 40px);
+  --max: 1440px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur: 220ms;
+}
+
+[data-tint="yellow"] { --tint: var(--bar-yellow); }
+[data-tint="cyan"] { --tint: var(--bar-cyan); }
+[data-tint="green"] { --tint: var(--bar-green); }
+[data-tint="magenta"] { --tint: var(--bar-magenta); }
+[data-tint="red"] { --tint: var(--bar-red); }
+[data-tint="blue"] { --tint: var(--bar-blue); }

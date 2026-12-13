@@ -1,0 +1,50 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: rgb(12 13 15 / 0.92);
+  backdrop-filter: saturate(1.2) blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 56px;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.mark {
+  width: 22px;
+  height: 16px;
+}
+
+.name {
+  font-size: 20px;
+  font-weight: 800;
+  font-variation-settings: "wdth" 70;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.my {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.clock {
+  margin-left: auto;
+}
+
+@media (max-width: 560px) {
+  .inner {
+    gap: var(--space-4);
+  }
+}
