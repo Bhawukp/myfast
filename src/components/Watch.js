@@ -6,13 +6,14 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BarsMark } from "@/components/BarsMark.js";
 import { StarIcon } from "@/components/icons.js";
 import { Player } from "@/components/Player.js";
-import { channels } from "@/content/channels.js";
-import { library, LICENCES, titleById } from "@/content/library.js";
+import { LICENCES, titleById } from "@/content/library.js";
 import { stillFor } from "@/content/stills.js";
-import { preferredStream, titleTint } from "@/lib/channels.js";
+import { formatClock, formatIn, useNow } from "@/lib/clock.js";
+import { builtinLineup, channelLabel, fromUserChannel } from "@/lib/lineup.js";
 import { formatRuntime } from "@/lib/manifest.js";
-import { setPrefs, toggleFavorite, usePrefs } from "@/lib/prefs.js";
-import { CHANNEL_COOKIE } from "@/lib/prefsKey.js";
+import { rememberChannelCookie, setPrefs, toggleFavorite, usePrefs } from "@/lib/prefs.js";
+import { airingAt, nextAiring, offsetInto } from "@/lib/schedule.js";
+import { airingForTune, useAiring } from "@/lib/useAiring.js";
 import styles from "./Watch.module.css";
 
 const CUSTOM_ID = "custom";
@@ -33,15 +34,11 @@ function parseCustom(raw) {
   try {
     const url = new URL(raw);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return { url: url.href, host: url.host, protocol: /\.m3u8($|\?)/.test(url.pathname) ? "hls" : "dash" };
+    const path = url.pathname.toLowerCase();
+    return { url: url.href, host: url.host, protocol: path.endsWith(".m3u8") ? "hls" : path.endsWith(".mp4") ? "mp4" : "dash" };
   } catch {
     return null;
   }
-}
-
-function programmeFor(channel) {
-  const title = titleById[channel.playlist[0]];
-  return { title, stream: preferredStream(title), upNext: channel.playlist.slice(1).map((id) => titleById[id]) };
 }
 
 function isTyping(target) {
@@ -51,22 +48,30 @@ function isTyping(target) {
 /** Back on a remote (webOS 461, Tizen 10009), Escape or Backspace. */
 const isBackKey = (e) => e.key === "Escape" || e.key === "Backspace" || e.key === "BrowserBack" || e.keyCode === 461 || e.keyCode === 10009;
 
-const comingSoon = library.filter((t) => t.status !== "ready");
-
-const channelLabel = (c) => `${c.number} ${c.name}`;
-const isKnownChannel = (id) => channels.some((c) => c.id === id);
-
 function focusPlayer() {
   document.querySelector('[data-nav="player"]')?.focus({ preventScroll: true });
 }
 
+const stillForItem = (item) => (item?.titleId ? stillFor(item.titleId) : null);
+
 /**
- * @param {{ initialChannelId: string | null, customSrc: string | null, resumed: boolean }} props
- * `initialChannelId` is resolved on the server from ?ch= or the last-channel cookie.
+ * @param {{
+ *   serverNowMs?: number | null, initialChannelId?: string | null, customSrc?: string | null,
+ *   resumed?: boolean, guest?: import("@/lib/lineup.js").LineupChannel | null, guestBanner?: React.ReactNode
+ * }} props
+ * `initialChannelId` is resolved on the server from ?ch= or the last-channel cookie. `guest` is a shared
+ * user channel opened from a link (/c#…).
  */
-export function Watch({ initialChannelId, customSrc, resumed }) {
+export function Watch({ serverNowMs = null, initialChannelId = null, customSrc = null, resumed = false, guest = null, guestBanner = null }) {
   const prefs = usePrefs();
+  const nowMs = useNow(1000, serverNowMs);
+  // Clock times depend on the viewer's time zone, so they're only rendered once hydrated.
+  const localNowMs = useNow(1000);
   const custom = parseCustom(customSrc);
+
+  const saved = prefs.myChannels.map((s) => fromUserChannel(s.channel, s.payload));
+  const yours = [...(guest && !saved.some((c) => c.id === guest.id) ? [guest] : []), ...saved];
+  const lineup = [...builtinLineup, ...yours];
 
   const [selectedId, setSelectedId] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -76,14 +81,17 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
   const digitTimer = useRef(0);
   const missTimer = useRef(0);
 
-  const activeId = selectedId ?? initialChannelId ?? (custom ? CUSTOM_ID : channels[0].id);
-  const lineupIds = [...(custom ? [CUSTOM_ID] : []), ...channels.map((c) => c.id)];
-  const channel = channels.find((c) => c.id === activeId) ?? null;
-  const programme = channel ? programmeFor(channel) : null;
+  const fallbackId = guest?.id ?? (custom ? CUSTOM_ID : builtinLineup[0].id);
+  const wantedId = selectedId ?? initialChannelId ?? fallbackId;
+  const activeId = wantedId === CUSTOM_ID ? (custom ? CUSTOM_ID : builtinLineup[0].id) : lineup.some((c) => c.id === wantedId) ? wantedId : builtinLineup[0].id;
+  const channel = lineup.find((c) => c.id === activeId) ?? null;
+  const { airing, startAt, advance } = useAiring(channel, nowMs);
+  const lineupIds = [...(custom ? [CUSTOM_ID] : []), ...lineup.map((c) => c.id)];
   const welcome = resumed && !selectedId ? channel : null;
 
   const neighbour = (step) => lineupIds[(lineupIds.indexOf(activeId) + step + lineupIds.length) % lineupIds.length];
-  const labelFor = (id) => (id === CUSTOM_ID ? "Custom source" : channelLabel(channels.find((c) => c.id === id)));
+  const channelById = (id) => lineup.find((c) => c.id === id);
+  const labelFor = (id) => (id === CUSTOM_ID ? "Custom source" : channelLabel(channelById(id)));
 
   useEffect(() => {
     if (channel) document.documentElement.dataset.tint = channel.tint;
@@ -107,10 +115,13 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
     setSelectedId(id);
     if (id === CUSTOM_ID) return;
     setPrefs({ lastChannel: id });
-    document.cookie = `${CHANNEL_COOKIE}=${id}; path=/; max-age=31536000; samesite=lax`;
-    const next = new URLSearchParams(window.location.search);
-    next.set("ch", id);
-    window.history.replaceState(window.history.state, "", `?${next}`);
+    if (channelById(id)?.kind !== "builtin") return;
+    rememberChannelCookie(id);
+    if (window.location.pathname === "/") {
+      const next = new URLSearchParams(window.location.search);
+      next.set("ch", id);
+      window.history.replaceState(window.history.state, "", `?${next}`);
+    }
   }
 
   function zap(step, source) {
@@ -124,7 +135,7 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
     digitsRef.current = "";
     setDigits("");
     if (!number) return;
-    const target = channels.find((c) => c.number === number);
+    const target = lineup.find((c) => c.number === number);
     if (target) {
       tune(target.id);
       return;
@@ -175,24 +186,67 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  const src = channel ? programme.stream?.url : custom?.url;
-  const protocol = channel ? programme.stream?.protocol : custom?.protocol;
+  // Warm up the channels either side, at the moment they're currently showing.
+  const preload =
+    nowMs == null
+      ? []
+      : [neighbour(1), neighbour(-1)]
+          .map(channelById)
+          .filter(Boolean)
+          .map((c) => {
+            const a = airingForTune(c, nowMs);
+            return { key: a.key, url: a.item.url, protocol: a.item.protocol, startAt: offsetInto(a, nowMs) };
+          });
+
+  const item = airing?.item ?? null;
   const label = channel ? channelLabel(channel) : custom?.host;
-  const shown = filter === "fav" ? channels.filter((c) => prefs.favorites.includes(c.id)) : channels;
+  const show = (list) => (filter === "fav" ? list.filter((c) => prefs.favorites.includes(c.id)) : list);
+  const shownBuiltin = show(builtinLineup);
+  const shownYours = show(yours);
+  const favCount = prefs.favorites.filter((id) => lineup.some((c) => c.id === id)).length;
+
+  const renderRow = (c) => {
+    const onNow = nowMs != null ? airingAt(c, nowMs) : null;
+    return (
+      <ChannelRow
+        key={c.id}
+        id={c.id}
+        tint={c.tint}
+        number={c.number}
+        name={c.name}
+        callSign={c.callSign}
+        now={onNow?.item.title ?? c.tagline}
+        progress={onNow ? (nowMs - onNow.startMs) / (onNow.endMs - onNow.startMs) : null}
+        still={stillForItem(onNow?.item)}
+        active={activeId === c.id}
+        favorite={prefs.favorites.includes(c.id)}
+        onTune={() => {
+          tune(c.id);
+          focusPlayer();
+        }}
+        onFavorite={() => toggleFavorite(c.id)}
+      />
+    );
+  };
 
   return (
     <div className={`shell ${styles.layout}`}>
       <section className={styles.stage} aria-label="Now playing">
         <Player
-          src={src}
-          protocol={protocol}
+          src={channel ? item?.url : custom?.url}
+          protocol={channel ? item?.protocol : custom?.protocol}
+          loadKey={channel ? airing?.key : custom?.url}
+          startAt={channel ? startAt : null}
+          liveStartMs={channel ? (airing?.startMs ?? null) : null}
+          onEnded={channel ? advance : undefined}
+          preload={preload}
           label={label}
-          poster={channel ? stillFor(programme.title.id) : null}
+          poster={stillForItem(item)}
           sound={{ on: prefs.soundOn, volume: prefs.volume }}
           onSoundChange={({ on, volume }) => setPrefs({ soundOn: on, volume })}
           onZap={zap}
           zapLabels={{ prev: labelFor(neighbour(-1)), next: labelFor(neighbour(1)) }}
-          overlay={channel && <LowerThird key={`lt-${activeId}`} channel={channel} title={programme.title} />}
+          overlay={channel && item && <LowerThird key={`lt-${airing.key}`} channel={channel} title={item.title} />}
           hud={
             <>
               <ChannelOsd key={`osd-${activeId}`} channel={channel} custom={custom} digits={digits} miss={miss} />
@@ -200,6 +254,7 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
             </>
           }
         />
+        {guestBanner}
       </section>
 
       <div className={styles.side}>
@@ -210,8 +265,8 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
             </h2>
             <div className={styles.tabs} role="group" aria-label="Show">
               {[
-                ["all", `All ${channels.length}`],
-                ["fav", `Favourites ${prefs.favorites.filter(isKnownChannel).length}`],
+                ["all", `All ${lineup.length}`],
+                ["fav", `Favourites ${favCount}`],
               ].map(([value, text]) => (
                 <button key={value} type="button" className={styles.tab} aria-pressed={filter === value} onClick={() => setFilter(value)} data-nav>
                   {value === "fav" && <StarIcon filled={filter === "fav"} />}
@@ -235,30 +290,15 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
                 }}
               />
             )}
-            {shown.map((c) => {
-              const now = titleById[c.playlist[0]];
-              return (
-                <ChannelRow
-                  key={c.id}
-                  id={c.id}
-                  tint={c.tint}
-                  number={c.number}
-                  name={c.name}
-                  callSign={c.callSign}
-                  now={now.title}
-                  still={stillFor(now.id)}
-                  active={activeId === c.id}
-                  favorite={prefs.favorites.includes(c.id)}
-                  onTune={() => {
-                    tune(c.id);
-                    focusPlayer();
-                  }}
-                  onFavorite={() => toggleFavorite(c.id)}
-                />
-              );
-            })}
+            {shownBuiltin.map(renderRow)}
           </ul>
-          {shown.length === 0 && (
+          {shownYours.length > 0 && (
+            <>
+              <h3 className={`label ${styles.groupLabel}`}>Your channels</h3>
+              <ul className={styles.channelList}>{shownYours.map(renderRow)}</ul>
+            </>
+          )}
+          {shownBuiltin.length + shownYours.length === 0 && (
             <p className={styles.empty}>
               <StarIcon />
               Star a channel to keep it here.
@@ -278,11 +318,15 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
             ))}
           </dl>
         </aside>
-        {comingSoon.length > 0 && <ComingSoon titles={comingSoon} />}
+        <MakeYourOwn />
       </div>
 
       <section className={styles.info} aria-label="Programme details">
-        {channel ? <NowPlaying key={channel.id} channel={channel} programme={programme} /> : <CustomDetails custom={custom} />}
+        {channel && airing ? (
+          <NowPlaying key={airing.key} channel={channel} airing={airing} nowMs={localNowMs} />
+        ) : custom ? (
+          <CustomDetails custom={custom} />
+        ) : null}
       </section>
 
       {welcome && (
@@ -295,17 +339,10 @@ export function Watch({ initialChannelId, customSrc, resumed }) {
   );
 }
 
-function ChannelRow({ id, tint, number, name, callSign, now, still, active, favorite, onTune, onFavorite }) {
+function ChannelRow({ id, tint, number, name, callSign, now, progress = null, still, active, favorite, onTune, onFavorite }) {
   return (
     <li className={styles.row} data-tint={tint} data-active={active || undefined}>
-      <button
-        type="button"
-        className={styles.card}
-        aria-current={active ? "true" : undefined}
-        onClick={onTune}
-        data-nav
-        data-channel={id}
-      >
+      <button type="button" className={styles.card} aria-current={active ? "true" : undefined} onClick={onTune} data-nav data-channel={id}>
         <span className={styles.thumb}>
           {still ? <Image src={still} alt="" fill sizes="128px" placeholder="blur" className={styles.thumbImg} /> : <BarsMark className={styles.thumbBars} stretch />}
           {active && (
@@ -313,6 +350,11 @@ function ChannelRow({ id, tint, number, name, callSign, now, still, active, favo
               <i />
               <i />
               <i />
+            </span>
+          )}
+          {progress != null && (
+            <span className={styles.thumbProgress} aria-hidden="true">
+              <span style={{ transform: `scaleX(${Math.min(1, Math.max(0, progress))})` }} />
             </span>
           )}
         </span>
@@ -350,21 +392,21 @@ function ChannelRow({ id, tint, number, name, callSign, now, still, active, favo
   );
 }
 
-function ComingSoon({ titles }) {
+function MakeYourOwn() {
   return (
-    <Link href="/library" className={styles.teaser} data-nav>
-      <span className="label">Coming to MyFAST</span>
+    <Link href="/create" className={styles.teaser} data-nav>
+      <span className="label">Your own channel</span>
       <span className={styles.teaserArt} aria-hidden="true">
-        {titles.slice(0, 4).map((t) => (
-          <span key={t.id} data-tint={titleTint(t.id, channels)}>
-            {t.title}
+        {["yellow", "cyan", "magenta", "green"].map((tint, i) => (
+          <span key={tint} data-tint={tint}>
+            {["Paste", "your", "videos", "→ live"][i]}
           </span>
         ))}
       </span>
       <span className={styles.teaserText}>
-        {titles.length} more open films are being prepared for air.
+        Paste links to videos you host and get a 24/7 channel with a guide and a link to share. Free, no account.
         <span className={styles.teaserCta}>
-          See the library <span aria-hidden="true">→</span>
+          Make a channel <span aria-hidden="true">→</span>
         </span>
       </span>
     </Link>
@@ -377,7 +419,7 @@ function LowerThird({ channel, title }) {
       <span className={`tabular ${styles.ltNumber}`}>{channel.number}</span>
       <span className={styles.ltBody}>
         <span className={`label ${styles.ltChannel}`}>{channel.name}</span>
-        <span className={styles.ltTitle}>{title.title}</span>
+        <span className={styles.ltTitle}>{title}</span>
       </span>
     </div>
   );
@@ -408,71 +450,91 @@ function SwipeHint() {
   );
 }
 
-function NowPlaying({ channel, programme }) {
-  const { title, upNext } = programme;
-  const licence = LICENCES[title.licence];
+function NowPlaying({ channel, airing, nowMs }) {
+  const item = airing.item;
+  const title = item.titleId ? titleById[item.titleId] : null;
+  const licence = title ? LICENCES[title.licence] : null;
+  const upNext = [];
+  for (let a = nextAiring(channel, airing); upNext.length < 3; a = nextAiring(channel, a)) upNext.push(a);
+  const remaining = nowMs != null ? airing.endMs - nowMs : null;
+
   return (
     <div className={styles.details} data-tint={channel.tint}>
       <div className={styles.detailsMain}>
         <p className={`label ${styles.onChannel}`}>
           <span className={styles.swatch} aria-hidden="true" />
           Now on {channel.number} · {channel.name}
+          {nowMs != null && (
+            <span className={`tabular ${styles.slot}`}>
+              {formatClock(airing.startMs)}–{formatClock(airing.endMs)}
+              {remaining > 0 && ` · ends ${formatIn(remaining)}`}
+            </span>
+          )}
         </p>
-        <h1 className={`display ${styles.title}`}>{title.title}</h1>
-        <p className={styles.logline}>{title.logline}</p>
-        <dl className={styles.meta}>
-          <div>
-            <dt className="label">Year</dt>
-            <dd className="tabular">{title.year}</dd>
-          </div>
-          <div>
-            <dt className="label">Director</dt>
-            <dd>{title.director}</dd>
-          </div>
-          <div>
-            <dt className="label">Runtime</dt>
-            <dd className="tabular">{formatRuntime(title.runtimeSec)}</dd>
-          </div>
-          <div>
-            <dt className="label">Genre</dt>
-            <dd>{title.genres.join(" / ")}</dd>
-          </div>
-        </dl>
-        <p className={styles.credit}>
-          {title.attribution} ·{" "}
-          <a href={licence.url} rel="license noopener noreferrer" target="_blank">
-            {licence.label}
-          </a>{" "}
-          ·{" "}
-          <a href={title.sourceUrl} rel="noopener noreferrer" target="_blank">
-            Source
-          </a>
-        </p>
+        <h1 className={`display ${styles.title}`}>{item.title}</h1>
+        {title ? (
+          <>
+            <p className={styles.logline}>{title.logline}</p>
+            <dl className={styles.meta}>
+              <div>
+                <dt className="label">Year</dt>
+                <dd className="tabular">{title.year}</dd>
+              </div>
+              <div>
+                <dt className="label">Director</dt>
+                <dd>{title.director}</dd>
+              </div>
+              <div>
+                <dt className="label">Runtime</dt>
+                <dd className="tabular">{formatRuntime(title.runtimeSec)}</dd>
+              </div>
+              <div>
+                <dt className="label">Genre</dt>
+                <dd>{title.genres.join(" / ")}</dd>
+              </div>
+            </dl>
+            <p className={styles.credit}>
+              {title.attribution} ·{" "}
+              <a href={licence.url} rel="license noopener noreferrer" target="_blank">
+                {licence.label}
+              </a>{" "}
+              ·{" "}
+              <a href={title.sourceUrl} rel="noopener noreferrer" target="_blank">
+                Source
+              </a>
+            </p>
+          </>
+        ) : (
+          <p className={styles.logline}>{channel.tagline}</p>
+        )}
       </div>
 
-      {upNext.length > 0 && (
-        <div className={styles.upNext}>
+      <div className={styles.upNext}>
+        <div className={styles.upNextHead}>
           <h2 className="label">Up next on {channel.callSign}</h2>
-          <ol>
-            {upNext.map((t, i) => {
-              const still = stillFor(t.id);
-              return (
-                <li key={`${t.id}-${i}`}>
-                  <span className={styles.upNextThumb}>
-                    {still ? <Image src={still} alt="" fill sizes="96px" placeholder="blur" /> : <BarsMark className={styles.thumbBars} stretch />}
-                  </span>
-                  <span className={styles.upNextText}>
-                    <span className={styles.upNextTitle}>{t.title}</span>
-                    <span className={`tabular ${styles.upNextMeta}`}>
-                      {t.year} · {formatRuntime(t.runtimeSec)}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          <Link href="/guide" className={styles.guideLink} data-nav>
+            Full guide <span aria-hidden="true">→</span>
+          </Link>
         </div>
-      )}
+        <ol>
+          {upNext.map((a) => {
+            const still = stillForItem(a.item);
+            return (
+              <li key={a.key}>
+                <span className={styles.upNextThumb}>
+                  {still ? <Image src={still} alt="" fill sizes="96px" placeholder="blur" /> : <BarsMark className={styles.thumbBars} stretch />}
+                </span>
+                <span className={styles.upNextText}>
+                  <span className={styles.upNextTitle}>{a.item.title}</span>
+                  <span className={`tabular ${styles.upNextMeta}`}>
+                    {nowMs != null ? `${formatClock(a.startMs)} · ${formatIn(a.startMs - nowMs)}` : formatRuntime(a.item.durationSec)}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </div>
   );
 }
@@ -495,7 +557,7 @@ export function WatchSkeleton() {
       <section className={styles.stage}>
         <div className={styles.skeletonFrame} />
       </section>
-      <aside className={styles.lineup}>
+      <aside className={styles.side}>
         <div className={styles.skeletonList} />
       </aside>
     </div>

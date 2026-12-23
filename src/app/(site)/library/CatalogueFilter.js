@@ -14,12 +14,21 @@ export function CatalogueFilter({ counts, children }) {
   return (
     <div className={styles.catalogue} data-filter={filter}>
       <div className={styles.filters} role="group" aria-label="Filter titles">
-        {options.map(([value, text, count]) => (
-          <button key={value} type="button" className={styles.chip} aria-pressed={filter === value} onClick={() => setFilter(value)} data-nav>
-            {text}
-            <span className="tabular">{count}</span>
-          </button>
-        ))}
+        {options
+          .filter(([value, , count]) => value === "all" || count > 0)
+          .map(([value, text, count]) => (
+            <button
+              key={value}
+              type="button"
+              className={styles.chip}
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+              data-nav
+            >
+              {text}
+              <span className="tabular">{count}</span>
+            </button>
+          ))}
       </div>
       {children}
     </div>

@@ -16,6 +16,7 @@ const TYPES = {
   ".m4s": "video/iso.segment",
   ".mp4": "video/mp4",
   ".vtt": "text/vtt",
+  ".html": "text/html; charset=utf-8",
 };
 
 createServer(async (req, res) => {

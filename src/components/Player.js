@@ -17,6 +17,7 @@ import {
   SoundIcon,
   StatsIcon,
 } from "@/components/icons.js";
+import { now } from "@/lib/clock.js";
 import { formatRuntime } from "@/lib/manifest.js";
 import { describePlaybackError, LOAD_INTERRUPTED } from "@/lib/playerErrors.js";
 import styles from "./Player.module.css";
@@ -24,6 +25,12 @@ import styles from "./Player.module.css";
 const HIDE_AFTER_MS = 2800;
 const SWIPE_MIN_PX = 56;
 const CLICK_DELAY_MS = 220;
+const LIVE_TOLERANCE_SEC = 12;
+const MIME = { hls: "application/x-mpegurl", dash: "application/dash+xml", mp4: "video/mp4" };
+
+/** Preloading costs a manifest and an init segment per neighbour; skip it when data or power is scarce. */
+const canPreload = () =>
+  typeof document !== "undefined" && document.documentElement.dataset.power !== "low" && !navigator.connection?.saveData;
 
 export function formatBitrate(bps) {
   if (!Number.isFinite(bps) || bps <= 0) return null;
@@ -75,12 +82,36 @@ function toggleFullscreen(frame, video) {
  * Shaka-backed TV player.
  * - `hud` renders above everything (channel number OSD), `overlay` only while a picture is on screen.
  * - `onZap(step)` enables channel up/down buttons and swipe-to-zap.
+ * - `loadKey` identifies one airing (the same file can air twice in a row); `startAt` is the media
+ *   position to join at; `liveStartMs` is the wall-clock moment the airing began, used to show how far
+ *   behind live the viewer is. `onEnded` fires when the programme finishes.
+ * - `preload` lists the neighbouring channels' current airings ({ key, url, protocol }) to warm up.
  */
-export function Player({ src, protocol, label, poster, hud, overlay, sound, onSoundChange, onZap, zapLabels }) {
+export function Player({
+  src,
+  protocol,
+  loadKey,
+  startAt = null,
+  liveStartMs = null,
+  onEnded,
+  preload = [],
+  label,
+  poster,
+  hud,
+  overlay,
+  sound,
+  onSoundChange,
+  onZap,
+  zapLabels,
+}) {
+  const loadId = loadKey ?? src;
   const frameRef = useRef(null);
   const videoRef = useRef(null);
   const playerRef = useRef(null);
   const soundRef = useRef(sound);
+  const startAtRef = useRef(startAt);
+  const loadIdRef = useRef(null);
+  const preloadsRef = useRef(new Map());
   const zapStartRef = useRef(0);
   const hideTimer = useRef(0);
   const clickTimer = useRef(0);
@@ -98,17 +129,20 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
   const [history, setHistory] = useState([]);
   const [statsOpen, setStatsOpen] = useState(false);
   const [zapMs, setZapMs] = useState(null);
+  const [warmZap, setWarmZap] = useState(null);
+  const [playingId, setPlayingId] = useState(null);
   const [idle, setIdle] = useState(false);
   const [hovering, setHovering] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const pipSupported = usePipSupported();
 
-  const error = failure && (failure.global || failure.src === src) ? failure.info : null;
-  const tuning = !error && loaded !== src;
+  const error = failure && (failure.global || failure.id === loadId) ? failure.info : null;
+  const tuning = !error && loaded !== loadId;
   const chromeVisible = !idle || paused || tuning || !!error || hovering || statsOpen;
 
   useEffect(() => {
     soundRef.current = sound;
+    startAtRef.current = startAt;
   });
 
   useEffect(() => {
@@ -129,14 +163,17 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
       player.addEventListener("buffering", (e) => setBuffering(e.buffering));
       player.addEventListener("error", (e) => {
         const { code, category } = e.detail ?? {};
-        setFailure({ src: player.getAssetUri(), info: describePlaybackError({ code, category }) });
+        setFailure({ id: loadIdRef.current, info: describePlaybackError({ code, category }) });
       });
       playerRef.current = player;
       setReady(true);
     })();
+    const preloads = preloadsRef.current;
     return () => {
       cancelled = true;
       playerRef.current = null;
+      for (const entry of preloads.values()) entry.then((m) => m?.destroy()).catch(() => {});
+      preloads.clear();
       player?.destroy();
     };
   }, []);
@@ -146,21 +183,51 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
     if (!ready || !player || !src) return;
     let stale = false;
     zapStartRef.current = performance.now();
-    player
-      .load(src)
-      .then(() => {
-        if (stale) return;
-        setLoaded(src);
-        startPlayback(videoRef.current, soundRef.current);
-      })
-      .catch((err) => {
-        if (stale || err?.code === LOAD_INTERRUPTED) return;
-        setFailure({ src, info: describePlaybackError(err) });
-      });
+    loadIdRef.current = loadId;
+    const preloaded = preloadsRef.current.get(loadId);
+    preloadsRef.current.delete(loadId);
+    (async () => {
+      // A preload carries the parsed manifest and init segment; load() still honours our fresh start time.
+      const manager = preloaded ? await preloaded.catch(() => null) : null;
+      if (stale) return manager?.destroy();
+      setWarmZap(!!manager);
+      await player.load(manager ?? src, startAtRef.current, MIME[protocol]);
+      if (stale) return;
+      setLoaded(loadId);
+      startPlayback(videoRef.current, soundRef.current);
+    })().catch((err) => {
+      if (stale || err?.code === LOAD_INTERRUPTED) return;
+      setFailure({ id: loadId, info: describePlaybackError(err) });
+    });
     return () => {
       stale = true;
     };
-  }, [src, ready]);
+  }, [src, loadId, protocol, ready]);
+
+  // Warm up neighbouring channels once this one is playing, so zapping skips the manifest round trip.
+  const preloadSignature = preload.map((p) => p.key).join("|");
+  useEffect(() => {
+    const player = playerRef.current;
+    const map = preloadsRef.current;
+    // Wait until this channel is actually playing so preloads never compete with first paint or startup.
+    if (!ready || !player || playingId !== loadId || !canPreload()) return;
+    const wanted = new Map(preload.filter((p) => p.protocol !== "mp4" && p.key !== loadId).map((p) => [p.key, p]));
+    for (const [key, entry] of map) {
+      if (!wanted.has(key)) {
+        map.delete(key);
+        entry.then((m) => m?.destroy()).catch(() => {});
+      }
+    }
+    const timer = setTimeout(() => {
+      for (const [key, p] of wanted) {
+        if (map.has(key)) continue;
+        map.set(key, player.preload(p.url, p.startAt ?? null, MIME[p.protocol]).catch(() => null));
+      }
+    }, 2500);
+    return () => clearTimeout(timer);
+    // preloadSignature captures the list's identity; the array itself is a new object every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, playingId, loadId, preloadSignature]);
 
   useEffect(() => {
     if (!ready) return;
@@ -302,6 +369,18 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
   const buffered = time.duration > 0 && stats ? Math.min(1, (time.position + stats.buffer) / time.duration) : 0;
   const showPicture = !tuning && !error;
   const quality = stats?.height > 0 && !tuning ? `${stats.height}p` : null;
+  // Only once this airing has actually started playing: before that, currentTime is still 0 (src= MP4s seek after metadata).
+  const behindSec = liveStartMs != null && showPicture && playingId === loadId ? Math.max(0, (now() - liveStartMs) / 1000 - time.position) : null;
+  const isLive = behindSec != null && behindSec < LIVE_TOLERANCE_SEC;
+
+  const goLive = () => {
+    const video = videoRef.current;
+    if (!video || liveStartMs == null) return;
+    const target = (now() - liveStartMs) / 1000;
+    if (target >= (video.duration || Infinity) - 1) onEnded?.();
+    else video.currentTime = target;
+    video.play().catch(() => {});
+  };
 
   return (
     <div className={styles.root} data-tuning={tuning || undefined}>
@@ -332,7 +411,9 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
             poke();
           }}
           onPause={() => setPaused(true)}
+          onEnded={() => onEnded?.()}
           onPlaying={() => {
+            setPlayingId(loadIdRef.current);
             if (!zapStartRef.current) return;
             setZapMs(Math.round(performance.now() - zapStartRef.current));
             zapStartRef.current = 0;
@@ -356,7 +437,16 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
         {tuning && (
           <div className={styles.tuning} role="status" aria-live="polite">
             {poster ? (
-              <Image src={poster} alt="" fill preload sizes="(min-width: 1100px) 70vw, 100vw" placeholder="blur" className={styles.poster} />
+              <Image
+                src={poster}
+                alt=""
+                fill
+                preload
+                fetchPriority="high"
+                sizes="(min-width: 1100px) 70vw, 100vw"
+                placeholder="blur"
+                className={styles.poster}
+              />
             ) : (
               <BarsMark className={styles.bars} stretch />
             )}
@@ -381,7 +471,7 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
           </div>
         )}
 
-        <div key={src} className={styles.noise} aria-hidden="true" />
+        <div key={loadId} className={styles.noise} aria-hidden="true" />
 
         {showPicture && buffering && <div className={styles.spinner} role="status" aria-label="Buffering" />}
 
@@ -454,6 +544,19 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
                 <span className={styles.timeTotal}> / {formatRuntime(time.duration || null)}</span>
               </span>
 
+              {behindSec != null &&
+                (isLive ? (
+                  <span className={styles.live} title="You're watching live">
+                    <span className={styles.liveDot} aria-hidden="true" />
+                    Live
+                  </span>
+                ) : (
+                  <button type="button" className={styles.goLive} onClick={goLive} data-nav title="Jump to what's on now">
+                    <span className="tabular">−{formatRuntime(behindSec)}</span>
+                    Go live
+                  </button>
+                ))}
+
               <span className={styles.spacer} />
 
               {quality && (
@@ -477,7 +580,15 @@ export function Player({ src, protocol, label, poster, hud, overlay, sound, onSo
         </div>
 
         {statsOpen && (
-          <StatsPanel stats={stats} history={history} protocol={protocol} zapMs={zapMs} label={label} onClose={() => setStatsOpen(false)} />
+          <StatsPanel
+            stats={stats}
+            history={history}
+            protocol={protocol}
+            zapMs={zapMs}
+            warmZap={warmZap}
+            label={label}
+            onClose={() => setStatsOpen(false)}
+          />
         )}
       </div>
     </div>
@@ -501,7 +612,7 @@ function IconButton({ label, shortcut, onClick, disabled, pressed, children }) {
   );
 }
 
-function StatsPanel({ stats, history, protocol, zapMs, label, onClose }) {
+function StatsPanel({ stats, history, protocol, zapMs, warmZap, label, onClose }) {
   const max = Math.max(20, ...history);
   const points = history.map((v, i) => `${(i / 39) * 100},${30 - (v / max) * 28}`).join(" ");
   const rows = [
@@ -513,7 +624,7 @@ function StatsPanel({ stats, history, protocol, zapMs, label, onClose }) {
     ["Est. bandwidth", formatBitrate(stats?.estimate) ?? "—"],
     ["Buffer ahead", stats ? `${stats.buffer.toFixed(1)} s` : "—"],
     ["Dropped frames", stats ? `${stats.dropped} / ${stats.decoded}` : "—"],
-    ["Zap time", zapMs != null ? `${zapMs} ms` : "—"],
+    ["Zap time", zapMs != null ? `${zapMs} ms${warmZap ? " · preloaded" : ""}` : "—"],
   ];
   return (
     <aside className={styles.statsPanel} data-controls aria-label="Stats for nerds">

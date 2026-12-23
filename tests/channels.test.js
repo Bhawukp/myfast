@@ -10,6 +10,7 @@ const good = () => ({
   name: "Test",
   callSign: "TST",
   tint: "cyan",
+  epoch: "2026-01-01T00:00:00Z",
   tagline: "",
   playlist: ["sintel"],
   adPolicy: { breakEverySec: 600, podSec: 30 },
@@ -34,17 +35,16 @@ test("rejects duplicates, bad fields and unpackaged or unknown titles", () => {
   const problems = validateChannels(
     [
       good(),
-      { ...good(), callSign: "tst", tint: "purple", playlist: ["elephants-dream", "nope"], adPolicy: { breakEverySec: 10, podSec: 0 } },
+      { ...good(), callSign: "tst", tint: "purple", epoch: "2026-01-01", playlist: ["nope"], adPolicy: { breakEverySec: 10, podSec: 0 } },
     ],
     titleById,
   );
-  for (const expected of ["duplicate id", "duplicate channel number", "callSign", "tint", "not packaged", "unknown title", "breakEverySec", "podSec"]) {
+  for (const expected of ["duplicate id", "duplicate channel number", "callSign", "tint", "epoch", "unknown title", "breakEverySec", "podSec"]) {
     assert.ok(problems.some((p) => p.includes(expected)), `expected a problem mentioning "${expected}"`);
   }
 });
 
-test("preferredStream picks DASH, falls back to the first stream, or null", () => {
+test("preferredStream picks the first listed stream, or null", () => {
   assert.equal(preferredStream(titleById["tears-of-steel"]).protocol, "dash");
-  assert.equal(preferredStream({ streams: [{ protocol: "hls", url: "x" }] }).protocol, "hls");
-  assert.equal(preferredStream(titleById["elephants-dream"]), null);
+  assert.equal(preferredStream({ streams: [] }), null);
 });

@@ -168,3 +168,62 @@ a,
 .site-footer {
   padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }
+
+/* Fallback pages (404, errors) */
+.fallback {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  padding-block: clamp(64px, 14vh, 160px);
+}
+
+.fallback-bars {
+  width: 140px;
+  height: 72px;
+  opacity: 0.45;
+}
+
+.fallback-kicker {
+  color: var(--tally);
+}
+
+.fallback-title {
+  font-size: var(--step-4);
+}
+
+.fallback-text {
+  max-width: 52ch;
+  color: var(--ink-2);
+}
+
+.fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.fallback-primary,
+.fallback-secondary {
+  display: inline-flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.fallback-primary {
+  border: 0;
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.fallback-secondary {
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+}

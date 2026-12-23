@@ -26,6 +26,7 @@ export function validateChannels(channels, titlesById) {
     if (!ch.name?.trim()) problems.push(`${at}: name is required`);
     if (!/^[A-Z]{2,4}$/.test(ch.callSign ?? "")) problems.push(`${at}: callSign must be 2–4 capital letters`);
     if (!TINTS.includes(ch.tint)) problems.push(`${at}: tint must be one of ${TINTS.join(", ")}`);
+    if (!Number.isFinite(Date.parse(ch.epoch ?? "")) || !/Z$/.test(ch.epoch ?? "")) problems.push(`${at}: epoch must be an ISO date in UTC (ending in Z)`);
 
     if (!Array.isArray(ch.playlist) || ch.playlist.length === 0) {
       problems.push(`${at}: playlist needs at least one title`);
@@ -46,10 +47,9 @@ export function validateChannels(channels, titlesById) {
   return problems;
 }
 
-/** Picks the stream a browser should try first. DASH first: Shaka's most complete path. */
+/** The stream the scheduler plays: the first listed. Titles list streams in order of preference. */
 export function preferredStream(title) {
-  const streams = title?.streams ?? [];
-  return streams.find((s) => s.protocol === "dash") ?? streams[0] ?? null;
+  return title?.streams?.[0] ?? null;
 }
 
 /** A title's identity colour: the channel it airs on first, otherwise a stable pick from its id. */

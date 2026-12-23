@@ -1,7 +1,5 @@
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
-import Link from "next/link";
 import { preconnect } from "react-dom";
-import { SiteHeader } from "@/components/SiteHeader.js";
 import { SpatialNav } from "@/components/SpatialNav.js";
 import { library } from "@/content/library.js";
 import { BOOT_SCRIPT } from "@/lib/boot.js";
@@ -14,10 +12,13 @@ const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"
 const streamOrigins = [...new Set(library.flatMap((t) => t.streams.map((s) => new URL(s.url).origin)))];
 
 export const metadata = {
+  metadataBase: new URL(SITE.url),
   title: { default: `${SITE.name}: free TV channels in your browser`, template: `%s · ${SITE.name}` },
   description: SITE.description,
   applicationName: SITE.name,
   appleWebApp: { capable: true, title: SITE.name, statusBarStyle: "black-translucent" },
+  openGraph: { type: "website", siteName: SITE.name, title: `${SITE.name}: free TV channels in your browser`, description: SITE.description },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport = {
@@ -35,19 +36,7 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>
       <body>
-        <a className="skip-link" href="#main">
-          Skip to content
-        </a>
-        <SiteHeader />
-        <main id="main" className="site-main">
-          {children}
-        </main>
-        <footer className="site-footer shell">
-          <p>
-            Every film on {SITE.name} is Creative Commons licensed. Credits are in the <Link href="/library">library</Link>.
-          </p>
-          <p className="label">Made by Bhawuk Pahuja · MIT</p>
-        </footer>
+        {children}
         <SpatialNav />
       </body>
     </html>

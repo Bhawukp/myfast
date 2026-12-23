@@ -6,6 +6,7 @@ import { stillFor } from "@/content/stills.js";
 import { titleTint } from "@/lib/channels.js";
 import { formatRuntime } from "@/lib/manifest.js";
 import { CatalogueFilter } from "./CatalogueFilter.js";
+import { NextAiring } from "./NextAiring.js";
 import styles from "./library.module.css";
 
 export const metadata = {
@@ -15,8 +16,7 @@ export const metadata = {
 
 const FEATURED_ID = "sintel";
 const featured = titleById[FEATURED_ID];
-const nowOn = (id) => channels.find((c) => c.playlist[0] === id) ?? null;
-const featuredChannel = nowOn(FEATURED_ID) ?? channels.find((c) => c.playlist.includes(FEATURED_ID));
+const featuredChannel = channels.find((c) => c.playlist.includes(FEATURED_ID));
 const ready = library.filter((t) => t.status === "ready");
 const hoursReady = ready.reduce((sum, t) => sum + (t.runtimeSec ?? 0), 0) / 3600;
 const airingOn = (id) => channels.filter((c) => c.playlist.includes(id));
@@ -119,8 +119,8 @@ function Tile({ title }) {
   const on = airingOn(title.id);
   const still = stillFor(title.id);
   const live = title.status === "ready" && on.length > 0;
-  const target = nowOn(title.id) ?? on[0];
-  const action = live ? `${nowOn(title.id) ? "Watch now" : "Up next"} on ${target.number}` : null;
+  const target = on[0];
+  const action = live ? `Watch ${target.number} ${target.name}` : null;
   const media = (
     <div className={styles.media}>
       {still ? (
@@ -159,13 +159,14 @@ function Tile({ title }) {
           ))}
         </p>
       )}
+      {live && <NextAiring titleId={title.id} />}
     </div>
   );
 
   return (
     <li className={styles.tile} data-status={title.status} data-tint={titleTint(title.id, channels)}>
       {live ? (
-        <Link href={`/?ch=${target.id}`} className={styles.tileLink} data-nav aria-label={`${title.title}: ${action.toLowerCase()} ${target.name}`}>
+        <Link href={`/?ch=${target.id}`} className={styles.tileLink} data-nav aria-label={`${title.title}: watch on ${target.number} ${target.name}`}>
           {media}
           {body}
         </Link>

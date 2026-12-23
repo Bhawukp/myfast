@@ -6,7 +6,9 @@ import styles from "./NavLinks.module.css";
 
 const LINKS = [
   { href: "/", label: "Watch" },
+  { href: "/guide", label: "Guide" },
   { href: "/library", label: "Library" },
+  { href: "/create", label: "Create" },
 ];
 
 export function NavLinks() {
@@ -14,7 +16,7 @@ export function NavLinks() {
   return (
     <nav aria-label="Main" className={styles.nav}>
       {LINKS.map(({ href, label }) => {
-        const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+        const active = href === "/" ? pathname === "/" || pathname === "/c" : pathname.startsWith(href);
         return (
           <Link key={href} href={href} className={styles.link} data-nav aria-current={active ? "page" : undefined}>
             {label}
