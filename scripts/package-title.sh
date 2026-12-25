@@ -5,7 +5,7 @@
 #
 # Every title gets an identical format so programmes can be stitched into one live stream without a hiccup:
 #   - picture letterboxed into a fixed 16:9 frame (black bars), 24 fps
-#   - video 1280x720 and 640x360, H.264 High @ level 3.1 (codec string avc1.64001f for both),
+#   - video 1280x720 only (one rung keeps the media host small), H.264 High @ level 3.1 (avc1.64001f),
 #     capped-quality encoding (CRF with a max bitrate) so simple animation costs fewer bytes
 #   - audio AAC-LC 96 kb/s stereo 48 kHz, in its own track (5.1 sources are downmixed)
 #   - keyframes exactly every 4 s, 4-second segments
@@ -16,7 +16,7 @@ set -euo pipefail
 SEGMENT=4
 FPS=24
 #        name  width height crf maxrate bufsize
-LADDER=( "v720:1280:720:23:1100k:2200k" "v360:640:360:25:450k:900k" )
+LADDER=( "v720:1280:720:23:1100k:2200k" )
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -28,10 +28,11 @@ if [[ ${1:-} == "--seconds" ]]; then TRIM=(-t "${2:?--seconds needs a value}"); 
 [[ -f $INPUT || $INPUT =~ ^https?:// ]] || die "input not found: $INPUT"
 [[ $ID =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "title-id must be kebab-case: $ID"
 command -v ffmpeg >/dev/null || die "ffmpeg not found (brew install ffmpeg)"
-PACKAGER=${PACKAGER:-$(command -v packager || echo "$HOME/.local/bin/packager")}
+PACKAGER=${PACKAGER:-$(command -v packager || command -v packager.exe || echo "$HOME/.local/bin/packager")}
 [[ -x $PACKAGER ]] || die "Shaka Packager not found; set PACKAGER=/path/to/packager"
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# pwd -W gives a Windows path (E:/…) under Git Bash, which native Windows binaries need.
+ROOT=$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))
 OUT="$ROOT/media/$ID"
 WORK="$ROOT/media/.work/$ID"
 rm -rf "$OUT" "$WORK"; mkdir -p "$OUT" "$WORK"

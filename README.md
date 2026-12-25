@@ -5,7 +5,26 @@
 Free 24/7 TV channels in the browser, built from open-licence films, with on-device AI subtitles and dubbing (coming in later phases).
 Runs on free tiers only: Next.js on Vercel Hobby, Cloudflare Workers, Shaka Player and on-device inference.
 
-## Status: Phase 1 (virtual linear TV + your own channels)
+## Status: Phase 2 (real live streams)
+
+**Every built-in channel is a true live stream.** All 9 films are re-encoded into one house format (CMAF, 720p
+H.264 + AAC, 4-second segments) and hosted on GitHub Pages. Next.js route handlers stitch them into live
+playlists on every request (`src/lib/live/playlist.js`, pure and unit-tested):
+
+| URL | What it is |
+| --- | --- |
+| `/live/<channel>/master.m3u8` | HLS multivariant playlist (720p + audio group) |
+| `/live/<channel>/v720.m3u8`, `audio.m3u8` | HLS media playlists: 30-min sliding DVR window, `MEDIA-SEQUENCE` counted from the channel epoch, `DISCONTINUITY` + `EXT-X-MAP` + `PROGRAM-DATE-TIME` + `DATERANGE` (title) at every programme |
+| `/live/<channel>/manifest.mpd` | Dynamic multi-period DASH: one `Period` per programme, absolute `BaseURL`, `timeShiftBufferDepth=PT30M` |
+
+Only the small playlists come from Vercel (cached 2 s at the edge); segments stream straight from Pages. The
+streams open in any player: copy the URLs from *Stats for nerds* (press `I`) into VLC, Safari or a TV app.
+In the app, programmes change without a reload; the title and lower third follow the picture (from the
+playhead's wall-clock time), **Restart** jumps to the start of the programme inside the DVR window, and
+**Go live** returns to the live edge. `?fmt=dash` plays the DASH version. Channels you make stay in
+Phase 1's virtual-linear mode (their sources aren't in the house format).
+
+### Phase 1 (virtual linear TV + your own channels)
 
 **Live TV on a shared clock.** Each channel loops its playlist from a fixed UTC `epoch`, so "what's on now" is pure
 arithmetic (`src/lib/schedule.js`): no server, no database, and every viewer worldwide sees the same moment. The device
@@ -30,7 +49,7 @@ dragging or with arrow keys, rename, pick a colour, confirm rights, **Go live**.
 **Production**: security headers and CSP (`next.config.mjs`), robots, sitemap, Open Graph image, web manifest,
 designed 404 and error pages, `NEXT_PUBLIC_SITE_URL` for canonical URLs.
 
-Tests: 30 unit tests (`npm test`) and 26 Playwright tests against real Chrome (`npm run test:e2e`).
+Tests: 41 unit tests (`npm test`) and 32 Playwright tests against real Chrome (`npm run test:e2e`).
 
 ## Scripts
 
@@ -52,13 +71,28 @@ Requires `ffmpeg` (`brew install ffmpeg`) and the [Shaka Packager](https://githu
 binary on `PATH`, at `~/.local/bin/packager`, or set via `PACKAGER=/path/to/packager`.
 
 ```bash
-npm run media:package -- ~/Downloads/wing-it.mp4 wing-it
+npm run media:package -- ~/Downloads/wing-it.mp4 wing-it   # → media/wing-it/
+node scripts/build-media-index.mjs                          # → src/content/media-index.json + media-durations.json
 npm run media:serve
 # open http://localhost:3000/?src=http://localhost:4100/wing-it/manifest.mpd
 ```
 
-Ladder: 1080p 5 Mbps, 720p 2.8 Mbps, 480p 1.2 Mbps, 360p 700 kbps (rungs above the source height are skipped),
-H.264 High with keyframes every 4 s so all renditions are segment-aligned, plus 128 kbps stereo AAC.
+House format (identical for every title so programmes stitch cleanly): letterboxed 16:9 at 24 fps, one
+1280×720 H.264 High rung (`avc1.64001f`, CRF 23 capped at 1.1 Mb/s), AAC 96 kb/s stereo in its own track,
+keyframes and segments every 4 s. One rung keeps all 9 films at ~650 MB, under the 1 GB GitHub Pages limit.
+**After packaging, always rebuild the media index**: the schedule takes each title's runtime from it, and the
+live generator reads every segment's exact duration from it.
+
+To play everything from the local media server instead of Pages, set
+`NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4100` (the e2e suite does this, and also needs `media/test-card`, see
+`MYFAST.md`).
+
+### Publishing the media (GitHub Pages)
+
+The packaged films live in the public repo `Bhawukp/myfast-media` (Pages from `main`, root, with `.nojekyll`).
+Pages sends `Access-Control-Allow-Origin: *`, which browsers need. To republish after re-packaging, copy
+`media/<id>/` folders (not `.src`, `.work` or `test-card`) into a clone of that repo, commit and push.
+`npm run probe` checks that every title's Pages stream answers with CORS and the right duration.
 
 `?src=` plays any http(s) HLS/DASH URL in the Watch view, which is handy for checking packaged output.
 
@@ -66,7 +100,9 @@ H.264 High with keyframes every 4 s so all renditions are segment-aligned, plus 
 
 1. Push the repo to GitHub and import it in Vercel (framework preset: Next.js; no build settings to change).
 2. Optional: set `NEXT_PUBLIC_SITE_URL` to your domain (see `.env.example`). Without it, Vercel's production URL is used.
-3. Deploy. Nothing else is needed: no database, no storage, no API keys. Films stream from their public hosts.
+   Optional: `NEXT_PUBLIC_MEDIA_BASE_URL` if the packaged media lives somewhere other than `https://bhawukp.github.io/myfast-media`.
+3. Deploy. Nothing else is needed: no database, no storage, no API keys. Films stream from GitHub Pages; the
+   live playlists are tiny route-handler responses (`/live/…`) cached for 2 s at Vercel's edge.
 
 Self-hosting works too: `npm run build && npm start` on Node 20.9+.
 

@@ -1,7 +1,7 @@
 # MyFAST: project plan and agent handoff
 
 > **For the next agent: read the [Handoff](#handoff-start-here) section first.** The full product plan follows it.
-> Owner: Bhawuk Pahuja (@Bhawukp). Last updated 25 Dec 2026, mid-Phase 2.
+> Owner: Bhawuk Pahuja (@Bhawukp). Last updated 25 Dec 2026: Phase 2 done, Phase 3 next.
 
 ---
 
@@ -25,10 +25,17 @@
 - Commands: `npm run dev | build | start | lint | test` (node:test, `tests/`) · `npm run test:e2e` (Playwright on **real Google
   Chrome**, `channel: "chrome"`; bundled Chromium has no H.264/AAC) · `npm run probe` (checks every stream: HTTP, CORS, exact duration)
   · `npm run media:package` · `npm run media:serve` (CORS media server on :4100; the e2e suite starts it itself).
-- Local tools needed: `ffmpeg` (brew) and Shaka Packager v3.9.3 (`packager` on PATH or `~/.local/bin/packager`,
-  from github.com/shaka-project/shaka-packager/releases). e2e needs `media/test-card` (see README "Packaging a title"):
-  `ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=24 -f lavfi -i sine=frequency=440 -t 30 -c:v libx264 -pix_fmt yuv420p -c:a aac /tmp/tc.mp4 && npm run media:package -- /tmp/tc.mp4 test-card`.
-- `media/` is git-ignored (packaged output).
+- Local tools needed: `ffmpeg` and Shaka Packager v3.9.3 (`packager`/`packager.exe` on PATH or `~/.local/bin/`,
+  from github.com/shaka-project/shaka-packager/releases), `gh` for the media repo. The owner now works on **Windows**
+  (Git Bash for scripts; the checkout uses CRLF, so edit files with an editor, not `python … write()`): ffmpeg via
+  `winget install Gyan.FFmpeg`, gh via `winget install GitHub.cli`.
+- e2e needs **all titles packaged locally** in `media/` (the e2e build plays from `npm run media:serve`) plus `media/test-card`:
+  `ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=24 -f lavfi -i sine=frequency=440 -t 30 -c:v libx264 -pix_fmt yuv420p -c:a aac tc.mp4 && npm run media:package -- tc.mp4 test-card`,
+  then `node scripts/build-media-index.mjs`. Playwright builds its own copy into `.next-e2e` with
+  `NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:4100` and `NEXT_PUBLIC_TEST_CHANNEL=1` (adds channel 999, two 30-s test cards).
+- `media/` is git-ignored (packaged output; `media/.src/` keeps the downloaded sources).
+- Lighthouse on this Windows laptop is CPU-bound (benchmarkIndex ≈ 750): Watch/Guide/Library perf score 59–85 for
+  **both** Phase 1 and Phase 2 builds (±13 run-to-run). Compare builds on the same machine, not against old numbers.
 
 ### Where things live
 | Area | Files |
@@ -39,13 +46,40 @@
 | Pages | `src/app/(site)/` → `page.js` (Watch, server-resolved channel), `guide/`, `library/`, `create/` (BYOV), `c/` (shared channel) · `src/app/embed/` |
 | BYOV | `src/lib/userChannels.js` (channel ⇄ link payload, validation), `sources.js` (link normalising), `probe.js` (in-browser link checks) |
 | Prod | `next.config.mjs` (CSP + security headers; only `/embed` frameable), `robots.js`, `sitemap.js`, `opengraph-image.js`, `not-found.js`, `error.js`, `.env.example` |
-| Tests | `tests/*.test.js` (30 unit) · `e2e/*.spec.js` (26 Playwright; `e2e/schedule.js` mirrors the app's schedule so assertions are time-independent) |
+| Live | `src/lib/live/playlist.js` (HLS/DASH generator), `mediaIndex.js` (MPD parser), `src/app/live/[channel]/[file]/route.js`, `src/lib/media.js` (media base URL, live paths), `scripts/build-media-index.mjs` |
+| Tests | `tests/*.test.js` (41 unit) · `e2e/*.spec.js` (32 Playwright; `e2e/schedule.js` mirrors the app's schedule so assertions are time-independent) |
 
 ### Status
 - ✅ Phase 0 (foundations) · ✅ UI pass · ✅ Phase 1 (live linear TV, guide, BYOV creator, embeds, prod hardening). Owner tested Phase 1: works.
-- 🟡 **Phase 2 in progress** (only the packaging step is done). Nothing else of Phase 2 is written yet.
+- ✅ **Phase 2 (real live streams)**, 25 Dec 2026. Waiting for the owner to test before Phase 3.
 
-### Phase 2: decisions already made
+### Owner decisions for the next phases (25 Dec 2026)
+- **Work one phase at a time and stop**; the owner watches token usage. Keep sessions lean.
+- **Phase 3 ads:** take UI/UX and "ad generator" ideas from JS Mastery's projects
+  (https://www.youtube.com/@javascriptmastery/videos). Approved extra: **channel idents & bumpers** ("You're watching
+  Toon Loop" / "Up next") made with ffmpeg from the stills and spliced in like house ads.
+- Declined extras: DVR thumbnails, phone-as-remote, WebMCP.
+- **Phase 6 realtime backend** (watch-together chat): ask the owner when Phase 6 starts (Cloudflare DO free tier was the plan).
+- Guide a11y: `target-size` flags cells partly under the sticky channel column (Lighthouse a11y 96 on /guide, also in
+  Phase 1). Fix in Phase 6's accessibility pass by moving the channel column out of the scroll area.
+
+### Phase 2: what was built
+- One rung only (owner's call, to keep files small): `v720` 1280×720 CRF 23 max 1.1 Mb/s + AAC 96k. 9 films = **630 MB**
+  on GitHub Pages (`Bhawukp/myfast-media`, CORS `*`, verified). `npm run probe`: 19/19 streams OK, runtimes exact.
+- `scripts/build-media-index.mjs` → `src/content/media-index.json` (server-only, every segment duration) +
+  `media-durations.json` (client; `library.js` takes `runtimeSec` from it and lists the Pages HLS first).
+- `src/lib/live/playlist.js` (pure): `hlsMaster`, `hlsMedia`, `dashManifest`, `windowSegments`, `isStitchable`.
+  `src/app/live/[channel]/[file]/route.js` serves them (CORS `*`, `s-maxage=2`).
+- Watch/embeds: built-in channels with `live: true` (lineup.js) load `/live/<id>/master.m3u8` once (`?fmt=dash` for
+  DASH); the programme on screen = `airingAt(channel, playhead wall-clock)`. Player: LIVE badge from `seekRange()`,
+  Go live = `goToLive()`, **Restart** (programme start inside the DVR window), live URLs + Copy in Stats for nerds.
+  `data-playhead` on the player frame exposes the picture's wall-clock time (used by e2e).
+- Tests: 41 unit, 32 e2e (Chrome, 2 workers; stable over consecutive runs). The live spec crosses a programme
+  boundary on HLS and DASH without a reload, ffprobes the live HLS, and checks Restart / Go live and headers.
+- Phase 3 hook: each programme already carries `#EXT-X-DATERANGE` (CLASS `com.myfast.programme`) and a DASH
+  `EventStream`; ad breaks go in the same places, and `channels.js` `adPolicy` says where.
+
+### Phase 2: decisions that were made beforehand (kept for reference)
 1. **Why re-package:** public sources are heterogeneous (TS vs fMP4, muxed vs demuxed audio, MP4-only), so they can't be
    stitched into one live stream reliably. All 9 films get re-encoded into one **house broadcast format** →
    `scripts/package-title.sh` (rewritten 25 Dec; trial-tested): letterboxed 16:9 @ 24 fps, `v720` 1280×720 (CRF 23, max 1.1 Mb/s)
@@ -76,7 +110,7 @@
 Durations differ slightly from the current `runtimeSec` values (e.g. Big Buck Bunny here is the 596.57 s official cut, not
 the 634.58 s Mux stream). **After packaging, `runtimeSec` must equal the packaged duration** (the schedule depends on it).
 
-### Phase 2: next steps, in order
+### Phase 2: the original step list (all done; see "what was built" for deviations)
 1. **Package all 9** (e.g. 3 in parallel) with the URLs above → `media/<id>/`. Check `du -sh media` < ~900 MB.
 2. **Build a media index**: a script (e.g. `scripts/build-media-index.mjs`) that reads each `media/<id>/manifest.mpd` and
    writes `src/content/media-index.json`: per title `{ durationSec, timescale per track, segment durations (from SegmentTimeline), base URL }`.
@@ -111,10 +145,12 @@ the 634.58 s Mux stream). **After packaging, `runtimeSec` must equal the package
 9. Update README (+ deploy notes: Pages media repo), commit, report to the owner, wait.
 
 ### Open items
-- **JS Mastery "ad generator"**: the owner wants ideas from a JS Mastery YouTube project for Phases 3/8. I couldn't find it
-  (searched their GitHub and channel). **Ask the owner for the link** before Phase 3.
-- Older Smart-TV browsers (pre-2023 Chromium) need a legacy build: Phase 6.
-- The Watch page's Lighthouse perf varies 79–91, depending on whether the programme on air is a plain MP4. Phase 2's live CMAF should stabilise it.
+- **JS Mastery "ad generator"**: the owner pointed at the channel (link above) rather than one video; browse their
+  project list for the ad-generator build and borrow UI/UX ideas for Phases 3/8.
+- Older Smart-TV browsers (pre-2023 Chromium) need a legacy build: Phase 6. Note `shaka-player.compiled-es2021.js` is
+  15% smaller but drops webOS 5/6-era Chromium; decide together with the legacy build.
+- Watch-page TBT is dominated by evaluating Shaka (~0.9 MB). If perf needs work, load Shaka after first paint/idle.
+- End-of-phase screen capture for the launch montage was **not** recorded for Phase 2 (owner can capture the deployed site).
 
 ### Design system (keep it)
 Tokens in `src/styles/tokens.css`: graphite surfaces + hairlines, paper-white ink, SMPTE colour bars as channel tints
@@ -225,7 +261,10 @@ A one-shot launch post is the pattern that didn't work for StreamDoctor.
 - **Exit:** "I built a TV network that costs ₹0, and you can make your own channel in 30 seconds."
   30-sec screen recording: paste links → share link → it's live on a phone and a TV.
 
-### Phase 2: Real live streams at the edge (≈ weeks 3–5) · *the deep-tech phase*
+### Phase 2: Real live streams at the edge (≈ weeks 3–5) · *the deep-tech phase* · ✅ DONE (25 Dec 2026)
+> Delivered: house-format re-packaging (720p CMAF) of all 9 films on GitHub Pages, a pure live HLS/DASH generator
+> served from Next.js route handlers on Vercel (not a Worker: one deploy), 30-min DVR with Restart and Go live,
+> seamless programme changes in one stream, streams that open in VLC/Safari/ffprobe, 41 unit + 32 e2e tests.
 - Cloudflare Worker turns VOD segment lists into a **true live HLS playlist**:
   sliding window, `EXT-X-MEDIA-SEQUENCE`, `EXT-X-DISCONTINUITY` between programmes,
   `EXT-X-PROGRAM-DATE-TIME`.

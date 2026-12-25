@@ -6,6 +6,8 @@ import { stillFor } from "@/content/stills.js";
 import { useNow } from "@/lib/clock.js";
 import { builtinById, builtinLineup, channelLabel, fromUserChannel } from "@/lib/lineup.js";
 import { usePrefs, setPrefs } from "@/lib/prefs.js";
+import { livePaths } from "@/lib/media.js";
+import { airingAt } from "@/lib/schedule.js";
 import { useAiring } from "@/lib/useAiring.js";
 import { decodeUserChannel } from "@/lib/userChannels.js";
 import styles from "./embed.module.css";
@@ -34,19 +36,25 @@ export function EmbedPlayer() {
 function EmbeddedChannel({ channel }) {
   const prefs = usePrefs();
   const nowMs = useNow(1000);
-  const { airing, startAt, advance } = useAiring(channel, nowMs);
+  const live = !!channel.live;
+  const [playheadMs, setPlayheadMs] = useState(null);
+  const tuned = useAiring(live ? null : channel, nowMs);
+  const airing = live ? ((playheadMs ?? nowMs) != null ? airingAt(channel, playheadMs ?? nowMs) : null) : tuned.airing;
   const item = airing?.item;
   const watchUrl = channel.kind === "user" ? `/c#${channel.payload}` : `/?ch=${channel.id}`;
 
   return (
     <div className={styles.frame} data-tint={channel.tint}>
       <Player
-        src={item?.url}
-        protocol={item?.protocol}
-        loadKey={airing?.key}
-        startAt={startAt}
-        liveStartMs={airing?.startMs ?? null}
-        onEnded={advance}
+        src={live ? livePaths(channel.id).hls : item?.url}
+        protocol={live ? "hls" : item?.protocol}
+        loadKey={live ? `live:${channel.id}` : airing?.key}
+        startAt={live ? null : tuned.startAt}
+        liveStartMs={live ? null : (airing?.startMs ?? null)}
+        live={live}
+        programme={live && airing ? { startMs: airing.startMs, endMs: airing.endMs } : null}
+        onPlayhead={live ? (ms) => setPlayheadMs((p) => (p != null && Math.abs(p - ms) < 1000 ? p : ms)) : undefined}
+        onEnded={live ? undefined : tuned.advance}
         label={channelLabel(channel)}
         poster={item?.titleId ? stillFor(item.titleId) : null}
         sound={{ on: prefs.soundOn, volume: prefs.volume }}

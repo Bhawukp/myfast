@@ -1,6 +1,8 @@
 import { channels } from "@/content/channels.js";
 import { titleById } from "@/content/library.js";
+import packaged from "@/content/media-durations.json";
 import { preferredStream } from "@/lib/channels.js";
+import { TEST_CHANNEL_ENABLED } from "@/lib/media.js";
 import { callSignFor, userChannelId, userChannelNumber } from "@/lib/userChannels.js";
 
 /**
@@ -12,8 +14,10 @@ import { callSignFor, userChannelId, userChannelNumber } from "@/lib/userChannel
  * }} LineupItem
  * @typedef {{
  *   id: string, number: number, name: string, callSign: string, tint: string, tagline: string,
- *   epochMs: number, items: LineupItem[], kind: "builtin" | "user", payload?: string
+ *   epochMs: number, items: LineupItem[], kind: "builtin" | "user", payload?: string, live?: boolean
  * }} LineupChannel
+ * `live` channels play one stitched live stream (/live/<id>/…) instead of loading programme by programme:
+ * every title they schedule is packaged in the house format (media-durations.json).
  */
 
 /** @returns {LineupChannel} */
@@ -27,6 +31,7 @@ function fromBuiltin(def) {
     tagline: def.tagline,
     epochMs: Date.parse(def.epoch),
     kind: "builtin",
+    live: def.playlist.every((id) => Object.hasOwn(packaged, id)),
     items: def.playlist.map((titleId) => {
       const title = titleById[titleId];
       const stream = preferredStream(title);
@@ -44,8 +49,28 @@ function fromBuiltin(def) {
   };
 }
 
+/** e2e only: two 30-second test-card programmes, so a live programme boundary comes every half minute. */
+function testChannel() {
+  const durationSec = packaged["test-card"];
+  if (!durationSec) return [];
+  return [
+    {
+      id: "test-card",
+      number: 999,
+      name: "Test Card",
+      callSign: "TST",
+      tint: "blue",
+      tagline: "Engineering test signal.",
+      epochMs: Date.parse("2026-01-01T00:00:00Z"),
+      kind: "builtin",
+      live: true,
+      items: ["A", "B"].map((part) => ({ key: `test-card-${part}`, titleId: "test-card", durationSec, title: `Test Card ${part}`, url: "", protocol: "hls" })),
+    },
+  ];
+}
+
 /** Built once at module load; objects are stable so the scheduler's cache works. */
-export const builtinLineup = channels.map(fromBuiltin);
+export const builtinLineup = [...channels.map(fromBuiltin), ...(TEST_CHANNEL_ENABLED ? testChannel() : [])];
 export const builtinById = Object.fromEntries(builtinLineup.map((c) => [c.id, c]));
 
 const userCache = new Map();

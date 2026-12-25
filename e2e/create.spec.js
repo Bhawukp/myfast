@@ -27,7 +27,7 @@ test("make a channel from pasted links: checks each link, explains problems, goe
   await expect(goLive).toBeEnabled();
   await goLive.click();
 
-  await expect(page).toHaveURL(/\/c\?new=1#1\./);
+  await expect(page).toHaveURL(/\/c\?new=1#1\./, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Test Cards is live" })).toBeVisible();
   await expectPlaying(page);
   const link = await page.getByLabel("Channel link").inputValue();
@@ -53,8 +53,8 @@ test("a channel moves on to the next video when one ends", async ({ page }) => {
   const payload = await encodeUserChannel({
     name: "Back to back",
     tint: "green",
-    // The first 30-second card has ~6 seconds left when the page opens.
-    epochMs: Date.now() - 24_000,
+    // The first 30-second card has ~14 seconds left when the page opens (room for a slow first paint).
+    epochMs: Date.now() - 16_000,
     items: [
       { url: `${MEDIA}/master.m3u8`, title: "First card", durationSec: 30, protocol: "hls" },
       { url: `${MEDIA}/manifest.mpd`, title: "Second card", durationSec: 30, protocol: "dash" },
@@ -63,7 +63,7 @@ test("a channel moves on to the next video when one ends", async ({ page }) => {
   await page.goto(`/c#${payload}`);
   await expect(heading(page)).toHaveText("First card");
   await expectPlaying(page);
-  await expect(heading(page)).toHaveText("Second card", { timeout: 20_000 });
+  await expect(heading(page)).toHaveText("Second card", { timeout: 25_000 });
   await expectPlaying(page);
 });
 

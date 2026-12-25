@@ -45,6 +45,10 @@ test("rejects duplicates, bad fields and unpackaged or unknown titles", () => {
 });
 
 test("preferredStream picks the first listed stream, or null", () => {
-  assert.equal(preferredStream(titleById["tears-of-steel"]).protocol, "dash");
+  // Packaged titles play the house-format HLS from the media host first; the public DASH stays as a fallback.
+  const streams = titleById["tears-of-steel"].streams;
+  assert.equal(preferredStream(titleById["tears-of-steel"]), streams[0]);
+  assert.match(streams[0].url, /\/tears-of-steel\/master\.m3u8$/);
+  assert.equal(streams[1].protocol, "dash");
   assert.equal(preferredStream({ streams: [] }), null);
 });

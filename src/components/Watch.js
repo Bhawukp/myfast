@@ -11,6 +11,7 @@ import { stillFor } from "@/content/stills.js";
 import { formatClock, formatIn, useNow } from "@/lib/clock.js";
 import { builtinLineup, channelLabel, fromUserChannel } from "@/lib/lineup.js";
 import { formatRuntime } from "@/lib/manifest.js";
+import { livePaths } from "@/lib/media.js";
 import { rememberChannelCookie, setPrefs, toggleFavorite, usePrefs } from "@/lib/prefs.js";
 import { airingAt, nextAiring, offsetInto } from "@/lib/schedule.js";
 import { airingForTune, useAiring } from "@/lib/useAiring.js";
@@ -60,9 +61,9 @@ const stillForItem = (item) => (item?.titleId ? stillFor(item.titleId) : null);
  *   resumed?: boolean, guest?: import("@/lib/lineup.js").LineupChannel | null, guestBanner?: React.ReactNode
  * }} props
  * `initialChannelId` is resolved on the server from ?ch= or the last-channel cookie. `guest` is a shared
- * user channel opened from a link (/c#…).
+ * user channel opened from a link (/c#…). `liveFormat` picks HLS (default) or DASH for live channels.
  */
-export function Watch({ serverNowMs = null, initialChannelId = null, customSrc = null, resumed = false, guest = null, guestBanner = null }) {
+export function Watch({ serverNowMs = null, initialChannelId = null, customSrc = null, resumed = false, guest = null, guestBanner = null, liveFormat = "hls" }) {
   const prefs = usePrefs();
   const nowMs = useNow(1000, serverNowMs);
   // Clock times depend on the viewer's time zone, so they're only rendered once hydrated.
@@ -85,7 +86,17 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
   const wantedId = selectedId ?? initialChannelId ?? fallbackId;
   const activeId = wantedId === CUSTOM_ID ? (custom ? CUSTOM_ID : builtinLineup[0].id) : lineup.some((c) => c.id === wantedId) ? wantedId : builtinLineup[0].id;
   const channel = lineup.find((c) => c.id === activeId) ?? null;
-  const { airing, startAt, advance } = useAiring(channel, nowMs);
+  const live = !!channel?.live;
+  const liveUrls = live ? livePaths(channel.id) : null;
+  const liveKey = live ? `live:${channel.id}:${liveFormat}` : null;
+  // Live channels: the programme is whatever the picture shows (the playhead's wall-clock time), so the
+  // details and lower third change exactly when the stream crosses a programme boundary.
+  const [playhead, setPlayhead] = useState(null);
+  const playheadMs = playhead?.key === liveKey ? playhead.ms : null;
+  const tuned = useAiring(live ? null : channel, nowMs);
+  const liveAiring = live && (playheadMs ?? nowMs) != null ? airingAt(channel, playheadMs ?? nowMs) : null;
+  const airing = live ? liveAiring : tuned.airing;
+  const { startAt, advance } = tuned;
   const lineupIds = [...(custom ? [CUSTOM_ID] : []), ...lineup.map((c) => c.id)];
   const welcome = resumed && !selectedId ? channel : null;
 
@@ -194,6 +205,7 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
           .map(channelById)
           .filter(Boolean)
           .map((c) => {
+            if (c.live) return { key: `live:${c.id}:${liveFormat}`, url: livePaths(c.id)[liveFormat], protocol: liveFormat, startAt: null };
             const a = airingForTune(c, nowMs);
             return { key: a.key, url: a.item.url, protocol: a.item.protocol, startAt: offsetInto(a, nowMs) };
           });
@@ -233,12 +245,16 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
     <div className={`shell ${styles.layout}`}>
       <section className={styles.stage} aria-label="Now playing">
         <Player
-          src={channel ? item?.url : custom?.url}
-          protocol={channel ? item?.protocol : custom?.protocol}
-          loadKey={channel ? airing?.key : custom?.url}
-          startAt={channel ? startAt : null}
-          liveStartMs={channel ? (airing?.startMs ?? null) : null}
-          onEnded={channel ? advance : undefined}
+          src={live ? liveUrls[liveFormat] : channel ? item?.url : custom?.url}
+          protocol={live ? liveFormat : channel ? item?.protocol : custom?.protocol}
+          loadKey={live ? liveKey : channel ? airing?.key : custom?.url}
+          startAt={channel && !live ? startAt : null}
+          liveStartMs={channel && !live ? (airing?.startMs ?? null) : null}
+          live={live}
+          liveUrls={liveUrls}
+          programme={live && airing ? { startMs: airing.startMs, endMs: airing.endMs } : null}
+          onPlayhead={live ? (ms) => setPlayhead((p) => (p?.key === liveKey && Math.abs(p.ms - ms) < 1000 ? p : { key: liveKey, ms })) : undefined}
+          onEnded={channel && !live ? advance : undefined}
           preload={preload}
           label={label}
           poster={stillForItem(item)}

@@ -20,6 +20,8 @@ const BEFORE_MS = 30 * 60_000;
 const SPAN_MS = 8 * 60 * 60_000;
 
 const minutes = (ms) => ms / 60_000;
+/** Below this a cell is under a 24 px tap target at the narrowest scale (9 px per minute, 4 px of gaps). */
+const MIN_CELL_MIN = 3.5;
 const watchHref = (channel) =>
   channel.kind === "user" ? `/c#${channel.payload}` : `/?ch=${channel.id}`;
 
@@ -173,6 +175,20 @@ export function Guide({ serverNowMs }) {
                   const still = a.item.titleId
                     ? stillFor(a.item.titleId)
                     : null;
+                  // A sliver (a programme clipped by the window edge) is too small to read or tap: draw
+                  // it, but keep it out of focus order and the accessibility tree.
+                  const sliver = !live && minutes(to - from) < MIN_CELL_MIN;
+                  if (sliver) {
+                    return (
+                      <li key={a.key} className={styles.slotItem} aria-hidden="true">
+                        <span
+                          className={styles.cell}
+                          data-state={past ? "past" : "next"}
+                          style={{ "--at": minutes(from - windowStart), "--len": minutes(to - from), "--progress": 0 }}
+                        />
+                      </li>
+                    );
+                  }
                   return (
                     <li key={a.key} className={styles.slotItem}>
                       <button

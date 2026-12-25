@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { expectOnNow } from "./helpers.js";
+import { expectOnNow, openGuideDetails } from "./helpers.js";
 import { onNow } from "./schedule.js";
 
 test("guide shows every channel with what's on now, matching the player", async ({ page }) => {
   await page.goto("/guide");
   const rows = page.getByRole("region", { name: /^\d{3} / });
-  await expect(rows).toHaveCount(4);
-  await expect(page.locator('[data-state="live"]')).toHaveCount(4);
+  // The four built-in channels plus the e2e build's test channel.
+  await expect(rows).toHaveCount(5);
+  await expect(page.locator('[data-state="live"]')).toHaveCount(5);
   const first = onNow("open-cinema");
   test.skip(first.remainingSec < 10, "programme boundary; retry");
   await expect(page.getByRole("region", { name: "101 Open Cinema" }).locator('[data-state="live"]')).toHaveAccessibleName(new RegExp(`^${first.title} On now`));
@@ -14,10 +15,8 @@ test("guide shows every channel with what's on now, matching the player", async 
 
 test("an upcoming programme opens details with a calendar reminder; Go to tunes the channel", async ({ page }) => {
   await page.goto("/guide");
-  await page.locator('[data-state="next"]').first().click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(/starts in/);
+  const dialog = await openGuideDetails(page);
+  await expect(dialog).toContainText(/starts (in|now)/);
 
   const download = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Add to calendar" }).click();
@@ -30,8 +29,7 @@ test("an upcoming programme opens details with a calendar reminder; Go to tunes 
 
 test("Escape closes the details", async ({ page }) => {
   await page.goto("/guide");
-  await page.locator('[data-state="next"]').first().click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await openGuideDetails(page);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
 });

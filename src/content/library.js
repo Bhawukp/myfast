@@ -19,6 +19,9 @@
  * }} Title
  */
 
+import { MEDIA_BASE_URL } from "../lib/media.js";
+import packaged from "./media-durations.json" with { type: "json" };
+
 export const LICENCES = {
   "CC-BY-2.5": { label: "CC BY 2.5", url: "https://creativecommons.org/licenses/by/2.5/" },
   "CC-BY-3.0": { label: "CC BY 3.0", url: "https://creativecommons.org/licenses/by/3.0/" },
@@ -28,7 +31,7 @@ export const LICENCES = {
 const blender = (slug) => `https://studio.blender.org/films/${slug}/`;
 
 /** @type {Title[]} */
-export const library = [
+const catalogue = [
   {
     id: "big-buck-bunny",
     title: "Big Buck Bunny",
@@ -183,5 +186,16 @@ export const library = [
     ]
   },
 ];
+
+/**
+ * Titles packaged into the house format (scripts/package-title.sh → build-media-index.mjs) stream first
+ * from the media host, and their runtime is the packaged duration, so the schedule matches the segments
+ * exactly. The original public streams stay listed as fallbacks.
+ */
+const packagedStream = (id) => ({ protocol: "hls", url: `${MEDIA_BASE_URL}/${id}/master.m3u8`, host: `MyFAST media (${new URL(MEDIA_BASE_URL).host})` });
+
+export const library = catalogue.map((t) =>
+  Object.hasOwn(packaged, t.id) ? { ...t, runtimeSec: packaged[t.id], streams: [packagedStream(t.id), ...t.streams] } : t,
+);
 
 export const titleById = Object.fromEntries(library.map((t) => [t.id, t]));

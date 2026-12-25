@@ -1,30 +1,27 @@
 import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { expectOnNow, expectPlaying, heading } from "./helpers.js";
+import { clickControl, expectOnNow, expectPlaying, heading } from "./helpers.js";
 import { onNow } from "./schedule.js";
 
 test("joins channel 101 mid-programme, in sync with the schedule, and shows it's live", async ({ page }) => {
   await page.goto("/");
   await expectOnNow(page, "open-cinema");
   await expectPlaying(page);
-  const { offsetSec, remainingSec } = onNow("open-cinema");
-  test.skip(remainingSec < 15, "programme boundary; retry");
-  const position = await page.locator("video").evaluate((v) => v.currentTime);
-  expect(Math.abs(position - offsetSec)).toBeLessThan(15);
+  // The picture's wall-clock time (from the live playlist's PROGRAM-DATE-TIME) is within the live delay of now.
+  const playhead = page.locator("[data-playhead]");
+  await expect.poll(async () => Date.now() - Number(await playhead.getAttribute("data-playhead")), { timeout: 15_000 }).toBeLessThan(30_000);
   await expect(page.getByTitle("You're watching live")).toBeVisible();
   await expect(page.getByRole("button", { name: "Tap for sound" })).toBeVisible();
 });
 
 test("falling behind offers Go live, which jumps back to the live point", async ({ page }) => {
-  // Needs a programme we can rewind 45 s into, with enough left to finish the test.
-  const id = ["night-shift", "open-cinema", "toon-loop", "short-cuts"].find((c) => onNow(c).offsetSec > 60 && onNow(c).remainingSec > 50);
-  test.skip(!id, "every channel is near a programme boundary right now");
-  await page.goto(`/?ch=${id}`);
+  // The 30-minute DVR window spans programmes, so any channel can be rewound 45 s.
+  await page.goto("/?ch=night-shift");
   await expectPlaying(page);
   await page.locator("video").evaluate((v) => (v.currentTime -= 45));
   const goLive = page.getByRole("button", { name: /Go live/ });
   await expect(goLive).toBeVisible();
-  await goLive.click();
+  await clickControl(page, goLive);
   await expect(page.getByTitle("You're watching live")).toBeVisible();
 });
 
@@ -36,9 +33,10 @@ test("arrow keys flip channels and wrap around", async ({ page }) => {
   await expectOnNow(page, "toon-loop");
   await expectPlaying(page);
 
+  // Up from 101 wraps to the last channel: the e2e build's test channel 999.
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
-  await expect(page.locator('[data-channel="short-cuts"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('[data-channel="test-card"]')).toHaveAttribute("aria-current", "true");
 });
 
 test("typing a channel number tunes it; an unknown number says so", async ({ page }) => {
@@ -108,12 +106,8 @@ test("stats for nerds shows live stream details", async ({ page }) => {
 });
 
 test("zapping to a neighbour uses the preloaded manifest", async ({ page }) => {
-  // 102's neighbours are 101 (↑) and 103 (↓). MP4 airings can't be preloaded, so pick one on HLS/DASH.
-  const key = [
-    ["ArrowDown", "night-shift"],
-    ["ArrowUp", "open-cinema"],
-  ].find(([, id]) => onNow(id).protocol !== "mp4" && onNow(id).remainingSec > 30)?.[0];
-  test.skip(!key, "both neighbours are showing MP4s right now");
+  // 102's neighbour 103 (↓) is a live stream, so its manifest is always preloadable.
+  const key = "ArrowDown";
   await page.goto("/?ch=toon-loop");
   await expectPlaying(page);
   await page.waitForTimeout(4000);

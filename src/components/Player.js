@@ -86,6 +86,10 @@ function toggleFullscreen(frame, video) {
  *   position to join at; `liveStartMs` is the wall-clock moment the airing began, used to show how far
  *   behind live the viewer is. `onEnded` fires when the programme finishes.
  * - `preload` lists the neighbouring channels' current airings ({ key, url, protocol }) to warm up.
+ * - `live`: `src` is a stitched live stream. Shaka owns the live edge and the DVR window; the player
+ *   reports the wall-clock time on screen through `onPlayhead(ms)` so the caller can work out which
+ *   programme is showing, and `programme` ({ startMs, endMs }) drives the progress bar and Restart.
+ *   `liveUrls` ({ hls, dash }) are shown in the stats panel so the stream can be opened in any player.
  */
 export function Player({
   src,
@@ -93,6 +97,10 @@ export function Player({
   loadKey,
   startAt = null,
   liveStartMs = null,
+  live = false,
+  programme = null,
+  onPlayhead,
+  liveUrls = null,
   onEnded,
   preload = [],
   label,
@@ -125,6 +133,7 @@ export function Player({
   const [volume, setVolume] = useState(1);
   const [buffering, setBuffering] = useState(false);
   const [time, setTime] = useState({ position: 0, duration: 0 });
+  const [liveEdge, setLiveEdge] = useState(null);
   const [stats, setStats] = useState(null);
   const [history, setHistory] = useState([]);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -254,6 +263,10 @@ export function Player({
         codecs: active ? [active.videoCodec, active.audioCodec].filter(Boolean).join(" · ") : null,
       });
       setHistory((h) => [...h.slice(-39), ahead]);
+      if (player.isLive()) {
+        const range = player.seekRange();
+        setLiveEdge({ behind: Math.max(0, range.end - video.currentTime), start: range.start, end: range.end });
+      } else setLiveEdge(null);
     }, 1000);
     return () => clearInterval(id);
   }, [ready]);
@@ -365,20 +378,46 @@ export function Player({
     toggleFullscreen(frameRef.current, videoRef.current);
   };
 
-  const progress = time.duration > 0 ? Math.min(1, time.position / time.duration) : 0;
-  const buffered = time.duration > 0 && stats ? Math.min(1, (time.position + stats.buffer) / time.duration) : 0;
   const showPicture = !tuning && !error;
+  const started = showPicture && playingId === loadId;
+  // Live streams: position and length are the programme's, measured on the wall clock of the picture.
+  const playheadMs = live && started ? time.playheadMs : null;
+  const position = playheadMs != null && programme ? Math.max(0, (playheadMs - programme.startMs) / 1000) : live ? 0 : time.position;
+  const length = live ? (programme ? (programme.endMs - programme.startMs) / 1000 : 0) : time.duration;
+  const progress = length > 0 ? Math.min(1, position / length) : 0;
+  const buffered = length > 0 && stats ? Math.min(1, (position + stats.buffer) / length) : 0;
   const quality = stats?.height > 0 && !tuning ? `${stats.height}p` : null;
   // Only once this airing has actually started playing: before that, currentTime is still 0 (src= MP4s seek after metadata).
-  const behindSec = liveStartMs != null && showPicture && playingId === loadId ? Math.max(0, (now() - liveStartMs) / 1000 - time.position) : null;
+  const behindSec = live
+    ? started && liveEdge
+      ? liveEdge.behind
+      : null
+    : liveStartMs != null && started
+      ? Math.max(0, (now() - liveStartMs) / 1000 - time.position)
+      : null;
   const isLive = behindSec != null && behindSec < LIVE_TOLERANCE_SEC;
+  // Restart is offered while the programme's first frame is still inside the DVR window.
+  const restartTarget =
+    live && playheadMs != null && programme && liveEdge ? time.position - (playheadMs - programme.startMs) / 1000 : null;
+  const canRestart = restartTarget != null && restartTarget >= liveEdge.start - 0.5 && position > 5;
 
   const goLive = () => {
     const video = videoRef.current;
-    if (!video || liveStartMs == null) return;
-    const target = (now() - liveStartMs) / 1000;
-    if (target >= (video.duration || Infinity) - 1) onEnded?.();
-    else video.currentTime = target;
+    if (!video) return;
+    if (live) playerRef.current?.goToLive();
+    else {
+      if (liveStartMs == null) return;
+      const target = (now() - liveStartMs) / 1000;
+      if (target >= (video.duration || Infinity) - 1) onEnded?.();
+      else video.currentTime = target;
+    }
+    video.play().catch(() => {});
+  };
+
+  const restart = () => {
+    const video = videoRef.current;
+    if (!video || !canRestart) return;
+    video.currentTime = Math.max(restartTarget, liveEdge.start) + 0.05;
     video.play().catch(() => {});
   };
 
@@ -391,6 +430,7 @@ export function Player({
         className={styles.frame}
         data-nav="player"
         data-chrome={chromeVisible ? "on" : "off"}
+        data-playhead={playheadMs != null ? Math.round(playheadMs) : undefined}
         tabIndex={0}
         role="region"
         aria-roledescription="video player"
@@ -424,7 +464,10 @@ export function Player({
           }}
           onTimeUpdate={(e) => {
             const { currentTime, duration } = e.currentTarget;
-            setTime({ position: currentTime, duration });
+            const player = playerRef.current;
+            const playheadMs = live && player?.isLive() ? (player.getPlayheadTimeAsDate()?.getTime() ?? null) : null;
+            setTime({ position: currentTime, duration, playheadMs });
+            if (playheadMs != null) onPlayhead?.(playheadMs);
           }}
           onDurationChange={(e) => {
             const duration = e.currentTarget.duration;
@@ -540,9 +583,15 @@ export function Player({
               </span>
 
               <span className={`tabular ${styles.time}`}>
-                {formatRuntime(time.position)}
-                <span className={styles.timeTotal}> / {formatRuntime(time.duration || null)}</span>
+                {formatRuntime(position)}
+                <span className={styles.timeTotal}> / {formatRuntime(Number.isFinite(length) && length > 0 ? length : null)}</span>
               </span>
+
+              {canRestart && (
+                <button type="button" className={styles.goLive} onClick={restart} data-nav title="Watch this programme from the start">
+                  Restart
+                </button>
+              )}
 
               {behindSec != null &&
                 (isLive ? (
@@ -587,6 +636,7 @@ export function Player({
             zapMs={zapMs}
             warmZap={warmZap}
             label={label}
+            liveUrls={liveUrls}
             onClose={() => setStatsOpen(false)}
           />
         )}
@@ -612,7 +662,36 @@ function IconButton({ label, shortcut, onClick, disabled, pressed, children }) {
   );
 }
 
-function StatsPanel({ stats, history, protocol, zapMs, warmZap, label, onClose }) {
+function CopyUrl({ name, url }) {
+  const [copied, setCopied] = useState(false);
+  const absolute = typeof window === "undefined" ? url : new URL(url, window.location.origin).href;
+  return (
+    <div className={styles.copyRow}>
+      <dt>{name}</dt>
+      <dd>
+        <code className={`tabular ${styles.copyUrl}`}>{absolute}</code>
+        <button
+          type="button"
+          className={styles.copyButton}
+          data-nav
+          onClick={() =>
+            navigator.clipboard
+              ?.writeText(absolute)
+              .then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              })
+              .catch(() => {})
+          }
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </dd>
+    </div>
+  );
+}
+
+function StatsPanel({ stats, history, protocol, zapMs, warmZap, label, liveUrls, onClose }) {
   const max = Math.max(20, ...history);
   const points = history.map((v, i) => `${(i / 39) * 100},${30 - (v / max) * 28}`).join(" ");
   const rows = [
@@ -646,6 +725,15 @@ function StatsPanel({ stats, history, protocol, zapMs, warmZap, label, onClose }
         <polyline points={points} />
       </svg>
       <p className={`label ${styles.sparkLabel}`}>Buffer, last 40 s</p>
+      {liveUrls && (
+        <>
+          <p className={`label ${styles.sparkLabel}`}>Use in any player (VLC, Safari, TV apps)</p>
+          <dl className={styles.statsList}>
+            <CopyUrl name="HLS" url={liveUrls.hls} />
+            <CopyUrl name="DASH" url={liveUrls.dash} />
+          </dl>
+        </>
+      )}
     </aside>
   );
 }

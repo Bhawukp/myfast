@@ -28,5 +28,6 @@ async function WatchForRequest({ searchParams }) {
   else if (!src && isKnownChannel(remembered)) initialChannelId = remembered;
 
   const resumed = initialChannelId !== null && initialChannelId === remembered && !isKnownChannel(linked);
-  return <Watch serverNowMs={serverNowMs} initialChannelId={initialChannelId} customSrc={src} resumed={resumed} />;
+  const liveFormat = first(params.fmt) === "dash" ? "dash" : "hls";
+  return <Watch serverNowMs={serverNowMs} initialChannelId={initialChannelId} customSrc={src} resumed={resumed} liveFormat={liveFormat} />;
 }

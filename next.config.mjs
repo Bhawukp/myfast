@@ -33,6 +33,8 @@ const common = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   cacheComponents: true,
+  // e2e builds (inlined test env) go to their own folder so they never mix with a production build.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Hide the floating Next.js badge in dev; compile/runtime errors still show.
   devIndicators: false,
   partialPrefetching: true,
