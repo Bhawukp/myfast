@@ -1,5 +1,7 @@
 # MyFAST
 
+> Continuing development? Read [MYFAST.md](./MYFAST.md) (plan + agent handoff) first.
+
 Free 24/7 TV channels in the browser, built from open-licence films, with on-device AI subtitles and dubbing (coming in later phases).
 Runs on free tiers only: Next.js on Vercel Hobby, Cloudflare Workers, Shaka Player and on-device inference.
 
