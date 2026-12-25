@@ -54,7 +54,10 @@ done
 
 if [[ -n $HAS_AUDIO ]]; then
   echo "[$ID] encoding audio"
-  ffmpeg -hide_banner -loglevel error -y -i "$INPUT" ${TRIM[@]+"${TRIM[@]}"} -vn -c:a aac -b:a 96k -ac 2 -ar 48000 "$WORK/audio.mp4"
+  # Pad (or cut) the audio to the picture's length: the live stitcher lays programmes end to end, and a
+  # soundtrack that ends early would leave a hole in the audio timeline.
+  VDUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$WORK/v720.mp4")
+  ffmpeg -hide_banner -loglevel error -y -i "$INPUT" ${TRIM[@]+"${TRIM[@]}"} -vn -af apad -t "$VDUR" -c:a aac -b:a 96k -ac 2 -ar 48000 "$WORK/audio.mp4"
   PKG_ARGS+=("in=$WORK/audio.mp4,stream=audio,init_segment=$OUT/audio/init.mp4,segment_template=$OUT/audio/\$Number\$.m4s,playlist_name=audio.m3u8,hls_group_id=audio,hls_name=Original")
 fi
 

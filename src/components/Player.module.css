@@ -759,3 +759,86 @@
 .copyButton:focus-visible {
   background: rgb(236 231 222 / 0.1);
 }
+
+/* Ad breaks (stitched spots) */
+.adBreak {
+  position: absolute;
+  top: clamp(10px, 2.6cqi, 20px);
+  left: clamp(10px, 2.6cqi, 20px);
+  z-index: 4;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  animation: pop-in 320ms var(--ease-spring) both;
+}
+
+.adBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 5px 12px 5px 5px;
+  border-radius: 6px;
+  background: rgb(12 13 15 / 0.78);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  backdrop-filter: blur(6px);
+}
+
+.adChip {
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--bar-yellow);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bg);
+}
+
+.adCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid rgb(236 231 222 / 0.26);
+  border-radius: 6px;
+  background: rgb(12 13 15 / 0.66);
+  font-size: var(--step--1);
+  font-weight: 650;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color var(--dur-fast), background var(--dur-fast);
+}
+
+.adCta:hover,
+.adCta:focus-visible {
+  border-color: var(--bar-yellow);
+  background: rgb(12 13 15 / 0.9);
+}
+
+.adAdvertiser {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.progressBreak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  background: var(--bar-yellow);
+  opacity: 0.9;
+}
+
+@media (forced-colors: active) {
+  .adChip,
+  .progressBreak {
+    forced-color-adjust: none;
+  }
+}

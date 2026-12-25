@@ -6,11 +6,12 @@
  * clock (lib/schedule.js), so every viewer everywhere sees the same programme at the same moment.
  *
  * @typedef {"yellow" | "cyan" | "green" | "magenta" | "red" | "blue"} Tint
- * @typedef {{ breakEverySec: number, podSec: number } | null} AdPolicy
+ * @typedef {{ breakEverySec: number, podSec: number, inventory?: string[] } | null} AdPolicy
  * @typedef {{
  *   id: string, number: number, name: string, callSign: string, tint: Tint, epoch: string,
- *   tagline: string, playlist: string[], adPolicy: AdPolicy
+ *   tagline: string, playlist: string[], adPolicy: AdPolicy, hidden?: boolean
  * }} Channel
+ * `hidden` channels stream live (/live/<id>/…) but stay out of the guide and channel zapping.
  */
 
 /** @type {Channel[]} */
@@ -58,5 +59,22 @@ export const channels = [
     tagline: "Bite-size films under ten minutes.",
     playlist: ["wing-it", "charge", "spring", "big-buck-bunny"],
     adPolicy: { breakEverySec: 300, podSec: 15 },
+  },
+];
+
+/** Channels that stream but are never listed: the Ad Lab compares ad delivery methods on one of these. */
+/** @type {Channel[]} */
+export const hiddenChannels = [
+  {
+    id: "ad-lab",
+    number: 100,
+    name: "Ad Lab",
+    callSign: "LAB",
+    tint: "red",
+    epoch: "2026-01-01T00:00:00Z",
+    tagline: "A break every minute, for comparing ad delivery methods.",
+    playlist: ["wing-it", "charge", "spring"],
+    adPolicy: { breakEverySec: 60, podSec: 15 },
+    hidden: true,
   },
 ];

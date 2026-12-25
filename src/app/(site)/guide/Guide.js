@@ -315,7 +315,7 @@ function AiringDetails({ channel, airing, nowMs, onClose }) {
         </h2>
         <p className={`tabular ${styles.detailsTime}`}>
           {formatClock(airing.startMs)}–{formatClock(airing.endMs)} ·{" "}
-          {formatRuntime(airing.item.durationSec)} ·{" "}
+          {formatRuntime(airing.item.runtimeSec ?? airing.item.durationSec)} ·{" "}
           {live
             ? "on now"
             : ended

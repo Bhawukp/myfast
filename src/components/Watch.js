@@ -14,6 +14,7 @@ import { formatRuntime } from "@/lib/manifest.js";
 import { livePaths } from "@/lib/media.js";
 import { rememberChannelCookie, setPrefs, toggleFavorite, usePrefs } from "@/lib/prefs.js";
 import { airingAt, nextAiring, offsetInto } from "@/lib/schedule.js";
+import { useAdBreak } from "@/lib/useAdBreak.js";
 import { airingForTune, useAiring } from "@/lib/useAiring.js";
 import styles from "./Watch.module.css";
 
@@ -96,6 +97,7 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
   const tuned = useAiring(live ? null : channel, nowMs);
   const liveAiring = live && (playheadMs ?? nowMs) != null ? airingAt(channel, playheadMs ?? nowMs) : null;
   const airing = live ? liveAiring : tuned.airing;
+  const onAir = useAdBreak(live ? channel : null, airing, playheadMs);
   const { startAt, advance } = tuned;
   const lineupIds = [...(custom ? [CUSTOM_ID] : []), ...lineup.map((c) => c.id)];
   const welcome = resumed && !selectedId ? channel : null;
@@ -252,6 +254,8 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
           liveStartMs={channel && !live ? (airing?.startMs ?? null) : null}
           live={live}
           liveUrls={liveUrls}
+          adBreak={onAir.adBreak}
+          breaks={onAir.breaks}
           programme={live && airing ? { startMs: airing.startMs, endMs: airing.endMs } : null}
           onPlayhead={live ? (ms) => setPlayhead((p) => (p?.key === liveKey && Math.abs(p.ms - ms) < 1000 ? p : { key: liveKey, ms })) : undefined}
           onEnded={channel && !live ? advance : undefined}
@@ -262,7 +266,12 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
           onSoundChange={({ on, volume }) => setPrefs({ soundOn: on, volume })}
           onZap={zap}
           zapLabels={{ prev: labelFor(neighbour(-1)), next: labelFor(neighbour(1)) }}
-          overlay={channel && item && <LowerThird key={`lt-${airing.key}`} channel={channel} title={item.title} />}
+          overlay={
+            channel &&
+            item &&
+            // Live: the lower third comes up whenever the programme itself is on screen (again after each break).
+            (!live || onAir.kind === "programme") && <LowerThird key={`lt-${airing.key}-${onAir.pieceIndex}`} channel={channel} title={item.title} />
+          }
           hud={
             <>
               <ChannelOsd key={`osd-${activeId}`} channel={channel} custom={custom} digits={digits} miss={miss} />
@@ -543,7 +552,7 @@ function NowPlaying({ channel, airing, nowMs }) {
                 <span className={styles.upNextText}>
                   <span className={styles.upNextTitle}>{a.item.title}</span>
                   <span className={`tabular ${styles.upNextMeta}`}>
-                    {nowMs != null ? `${formatClock(a.startMs)} · ${formatIn(a.startMs - nowMs)}` : formatRuntime(a.item.durationSec)}
+                    {nowMs != null ? `${formatClock(a.startMs)} · ${formatIn(a.startMs - nowMs)}` : formatRuntime(a.item.runtimeSec ?? a.item.durationSec)}
                   </span>
                 </span>
               </li>

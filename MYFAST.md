@@ -47,11 +47,14 @@
 | BYOV | `src/lib/userChannels.js` (channel ⇄ link payload, validation), `sources.js` (link normalising), `probe.js` (in-browser link checks) |
 | Prod | `next.config.mjs` (CSP + security headers; only `/embed` frameable), `robots.js`, `sitemap.js`, `opengraph-image.js`, `not-found.js`, `error.js`, `.env.example` |
 | Live | `src/lib/live/playlist.js` (HLS/DASH generator), `mediaIndex.js` (MPD parser), `src/app/live/[channel]/[file]/route.js`, `src/lib/media.js` (media base URL, live paths), `scripts/build-media-index.mjs` |
-| Tests | `tests/*.test.js` (41 unit) · `e2e/*.spec.js` (32 Playwright; `e2e/schedule.js` mirrors the app's schedule so assertions are time-independent) |
+| Tests | `tests/*.test.js` (52 unit) · `e2e/*.spec.js` (36 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
 
 ### Status
 - ✅ Phase 0 (foundations) · ✅ UI pass · ✅ Phase 1 (live linear TV, guide, BYOV creator, embeds, prod hardening). Owner tested Phase 1: works.
-- ✅ **Phase 2 (real live streams)**, 25 Dec 2026. Waiting for the owner to test before Phase 3.
+- ✅ **Phase 2 (real live streams)**, 25 Dec 2026.
+- ✅ **Phase 3 (ads)**, 25 Dec 2026. Owner asked (25 Dec) to go straight through to Phase 6 and test everything at the end,
+  pushing after each phase. Decisions: Phase 6 = **reactions only, no chat, no realtime backend**; **no build-time Whisper
+  captions** (Phase 4 is live on-device AI only); **skip the portfolio entry** (owner adds it; leave paste-ready text here).
 
 ### Owner decisions for the next phases (25 Dec 2026)
 - **Work one phase at a time and stop**; the owner watches token usage. Keep sessions lean.
@@ -62,6 +65,21 @@
 - **Phase 6 realtime backend** (watch-together chat): ask the owner when Phase 6 starts (Cloudflare DO free tier was the plan).
 - Guide a11y: `target-size` flags cells partly under the sticky channel column (Lighthouse a11y 96 on /guide, also in
   Phase 1). Fix in Phase 6's accessibility pass by moving the channel column out of the scroll area.
+
+### Phase 3: what was built
+- `src/lib/live/pieces.js`: programme slot → pieces (opening pod, ident, film parts cut on 4 s boundaries, bumpered
+  mid-breaks; min 60 s tail). Pure and shared by server and client. Item `durationSec` is now the **slot**; `runtimeSec`
+  is the film. Pods rotate with a running cursor so consecutive breaks differ.
+- `src/lib/live/scte35.js`: splice_insert encoder with CRC-32/MPEG-2 (tests check CRC and fields).
+- `playlist.js` stitches pieces; **each piece's last EXTINF is fitted so EXTINFs sum exactly to the slot**. Without it,
+  AAC overshoot (15 s spot = 15.019 s audio) accumulates and Shaka stalls after ~30 spots (found via the Ad Lab).
+  `package-title.sh` now pads audio to the picture length (Wing It was 3.4 s short; re-packaged and re-published).
+- Ad inventory `src/content/ads.js`; clips rendered by `scripts/make-ads.mjs`; 17 clips on Pages (~10 MB).
+- Hidden channel **Ad Lab (100)** in `hiddenChannels` (breaks every 60 s): streams, never in the guide or zapping.
+- e2e: channel 998 "Test Ads" (8 s spot + mid-break at 12 s); `e2e/ads.spec.js`.
+- CSP: only `/ads` may load the IMA SDK (and frame it over http for localhost).
+- JS Mastery reference: used for the "ad generator" idea (render ads from a template with the app's design system);
+  the browser-based ad editor belongs to Phase 8 Creator Studio.
 
 ### Phase 2: what was built
 - One rung only (owner's call, to keep files small): `v720` 1280×720 CRF 23 max 1.1 Mb/s + AAC 96k. 9 films = **630 MB**
@@ -273,7 +291,7 @@ A one-shot launch post is the pattern that didn't work for StreamDoctor.
 - Works in *any* player, including Safari native HLS and Smart TV browsers.
 - **Exit:** "How FAST channels actually work: I built manifest stitching on a free Worker."
 
-### Phase 3: Ads, done the way the industry does it (≈ weeks 5–7)
+### Phase 3: Ads, done the way the industry does it (≈ weeks 5–7) · ✅ DONE (25 Dec 2026)
 - **SSAI:** splice ad pods into the live manifest at breaks; mark them with
   `EXT-X-DATERANGE` / SCTE-35-style cues.
 - Client ad UX: "Ad 1 of 2 · 0:12", no seeking during ads, ad-break markers on the seek bar.

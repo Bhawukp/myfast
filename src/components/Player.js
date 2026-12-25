@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { Ambient } from "@/components/Ambient.js";
 import { BarsMark } from "@/components/BarsMark.js";
@@ -90,6 +91,9 @@ function toggleFullscreen(frame, video) {
  *   reports the wall-clock time on screen through `onPlayhead(ms)` so the caller can work out which
  *   programme is showing, and `programme` ({ startMs, endMs }) drives the progress bar and Restart.
  *   `liveUrls` ({ hls, dash }) are shown in the stats panel so the stream can be opened in any player.
+ * - `adBreak` ({ ad, index, count, remainingSec }) is the stitched spot on screen: the player shows
+ *   "Ad 1 of 2 · 0:23" and the advertiser's link, and holds Restart / Go live until the break ends.
+ *   `breaks` ([{ from, to }], fractions of the programme slot) are marked on the progress bar.
  */
 export function Player({
   src,
@@ -101,6 +105,9 @@ export function Player({
   programme = null,
   onPlayhead,
   liveUrls = null,
+  adBreak = null,
+  breaks = [],
+  adLinkTarget,
   onEnded,
   preload = [],
   label,
@@ -399,7 +406,8 @@ export function Player({
   // Restart is offered while the programme's first frame is still inside the DVR window.
   const restartTarget =
     live && playheadMs != null && programme && liveEdge ? time.position - (playheadMs - programme.startMs) / 1000 : null;
-  const canRestart = restartTarget != null && restartTarget >= liveEdge.start - 0.5 && position > 5;
+  // No seeking while a spot is on screen: that's the deal with the advertiser.
+  const canRestart = !adBreak && restartTarget != null && restartTarget >= liveEdge.start - 0.5 && position > 5;
 
   const goLive = () => {
     const video = videoRef.current;
@@ -477,6 +485,33 @@ export function Player({
 
         {showPicture && overlay}
 
+        {showPicture && adBreak && (
+          <div className={styles.adBreak}>
+            <p className={styles.adBadge}>
+              <span className={styles.adChip}>Ad</span>
+              <span className="visually-hidden" aria-live="polite">
+                Ad break: spot {adBreak.index} of {adBreak.count}
+                {adBreak.ad ? ` from ${adBreak.ad.advertiser}` : ""}
+              </span>
+              <span className="tabular" aria-hidden="true">
+                {adBreak.index} of {adBreak.count} · {formatRuntime(Math.ceil(adBreak.remainingSec))}
+              </span>
+            </p>
+            {adBreak.ad && (
+              <Link
+                href={adBreak.ad.clickThrough}
+                className={styles.adCta}
+                target={adLinkTarget}
+                rel={adLinkTarget ? "noopener" : undefined}
+                data-nav
+              >
+                <span className={styles.adAdvertiser}>{adBreak.ad.advertiser}</span>
+                {adBreak.ad.cta} <span aria-hidden="true">→</span>
+              </Link>
+            )}
+          </div>
+        )}
+
         {tuning && (
           <div className={styles.tuning} role="status" aria-live="polite">
             {poster ? (
@@ -544,6 +579,9 @@ export function Player({
             <div className={styles.progress} aria-hidden="true">
               <span className={styles.progressBuffered} style={{ transform: `scaleX(${buffered})` }} />
               <span className={styles.progressFill} style={{ transform: `scaleX(${progress})` }} />
+              {breaks.map((b) => (
+                <span key={b.from} className={styles.progressBreak} style={{ left: `${b.from * 100}%`, width: `${Math.max(0.6, (b.to - b.from) * 100)}%` }} />
+              ))}
             </div>
 
             <div className={styles.row}>
@@ -599,7 +637,7 @@ export function Player({
                     <span className={styles.liveDot} aria-hidden="true" />
                     Live
                   </span>
-                ) : (
+                ) : adBreak ? null : (
                   <button type="button" className={styles.goLive} onClick={goLive} data-nav title="Jump to what's on now">
                     <span className="tabular">−{formatRuntime(behindSec)}</span>
                     Go live

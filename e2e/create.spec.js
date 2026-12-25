@@ -7,6 +7,8 @@ const MEDIA = "http://localhost:4100/test-card";
 test.skip(!existsSync("media/test-card/manifest.mpd"), "run: npm run media:package -- <file> test-card");
 
 test("make a channel from pasted links: checks each link, explains problems, goes live and shares", async ({ page, context }) => {
+  // The longest journey in the suite (create, share, guide, then a second browser); give it room under load.
+  test.setTimeout(120_000);
   await page.goto("/create");
   await page.getByLabel("Channel name").fill("Test Cards");
   await page.getByLabel("Video links").fill(`${MEDIA}/manifest.mpd\n${MEDIA}/master.m3u8\nhttps://www.youtube.com/watch?v=abc`);

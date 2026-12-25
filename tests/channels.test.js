@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { channels } from "../src/content/channels.js";
+import { channels, hiddenChannels } from "../src/content/channels.js";
 import { library, titleById } from "../src/content/library.js";
 import { preferredStream, validateChannels } from "../src/lib/channels.js";
 
@@ -17,7 +17,7 @@ const good = () => ({
 });
 
 test("shipped lineup is valid", () => {
-  assert.deepEqual(validateChannels(channels, titleById), []);
+  assert.deepEqual(validateChannels([...channels, ...hiddenChannels], titleById), []);
 });
 
 test("every title has a licence, attribution and a source; ready titles have streams", () => {

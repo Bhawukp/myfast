@@ -5,7 +5,22 @@
 Free 24/7 TV channels in the browser, built from open-licence films, with on-device AI subtitles and dubbing (coming in later phases).
 Runs on free tiers only: Next.js on Vercel Hobby, Cloudflare Workers, Shaka Player and on-device inference.
 
-## Status: Phase 2 (real live streams)
+## Status: Phase 3 (ads, done the way the industry does it)
+
+- **Ad breaks are stitched into every live stream (SSAI).** Each programme slot airs as pieces: an opening ad pod, the
+  channel ident, the film cut on 4-second segment boundaries, and mid-programme breaks every few minutes with "back in a
+  moment" bumpers. Spots rotate deterministically, so every viewer sees the same spot in the same break.
+- **Breaks are cued like broadcast:** a real SCTE-35 `splice_insert` (`SCTE35-OUT`/`SCTE35-IN` in `EXT-X-DATERANGE`, plus
+  `EXT-X-CUE-OUT`/`CUE-IN`) in HLS, `urn:scte:scte35:2014:xml+bin` events in DASH, and one daterange per spot.
+- **Ad UX:** "Ad 1 of 2 · 0:23", the advertiser's link, break markers on the progress bar, no Restart or seeking mid-break.
+- **Beacons:** impression, start, quartiles and complete fire to `/api/beacon` as each spot plays.
+- **Ad Lab (`/ads`):** the same breaks delivered three ways (stitched, HLS Interstitials, client-side via Google IMA and
+  a public sample VAST tag), measured live: startup, seams, stalls, switch time, ad-server requests and a beacon log.
+- **House ads and on-air graphics** are rendered by `npm run media:ads` (headless Chrome draws each frame with the app's
+  design system, ffmpeg encodes) and packaged like any title. Promos carry the film's CC BY credit on screen.
+- Extra live URLs: `/live/<channel>/interstitial.m3u8` (breaks as HLS Interstitials) and `/live/<channel>/pod-<n>.json`.
+
+## Phase 2 (real live streams)
 
 **Every built-in channel is a true live stream.** All 9 films are re-encoded into one house format (CMAF, 720p
 H.264 + AAC, 4-second segments) and hosted on GitHub Pages. Next.js route handlers stitch them into live
@@ -49,7 +64,7 @@ dragging or with arrow keys, rename, pick a colour, confirm rights, **Go live**.
 **Production**: security headers and CSP (`next.config.mjs`), robots, sitemap, Open Graph image, web manifest,
 designed 404 and error pages, `NEXT_PUBLIC_SITE_URL` for canonical URLs.
 
-Tests: 41 unit tests (`npm test`) and 32 Playwright tests against real Chrome (`npm run test:e2e`).
+Tests: 52 unit tests (`npm test`) and 36 Playwright tests against real Chrome (`npm run test:e2e`).
 
 ## Scripts
 
@@ -62,6 +77,7 @@ Tests: 41 unit tests (`npm test`) and 32 Playwright tests against real Chrome (`
 | `npm run test:e2e` | Playwright against real Google Chrome (bundled Chromium lacks H.264/AAC) |
 | `npm run probe` | Checks every ready stream: HTTP status, CORS and real duration vs `runtimeSec` |
 | `npm run media:package -- <file> <id> [--seconds N]` | Packages a source video to `media/<id>/` (CMAF, HLS + DASH) |
+| `npm run media:ads` | Renders and packages the house ads, channel idents and break bumpers (needs the source films in `media/.src/`) |
 | `npm run media:serve` | Serves `media/` on :4100 with CORS, like the production host (e2e tests need it) |
 | `bash scripts/make-stills.sh` | Extracts key-art stills from the films into `src/assets/stills/` |
 

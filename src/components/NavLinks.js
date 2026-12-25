@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/guide", label: "Guide" },
   { href: "/library", label: "Library" },
   { href: "/create", label: "Create" },
+  { href: "/ads", label: "Ad Lab" },
 ];
 
 export function NavLinks() {

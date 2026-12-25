@@ -8,6 +8,7 @@ import { builtinById, builtinLineup, channelLabel, fromUserChannel } from "@/lib
 import { usePrefs, setPrefs } from "@/lib/prefs.js";
 import { livePaths } from "@/lib/media.js";
 import { airingAt } from "@/lib/schedule.js";
+import { useAdBreak } from "@/lib/useAdBreak.js";
 import { useAiring } from "@/lib/useAiring.js";
 import { decodeUserChannel } from "@/lib/userChannels.js";
 import styles from "./embed.module.css";
@@ -41,6 +42,7 @@ function EmbeddedChannel({ channel }) {
   const tuned = useAiring(live ? null : channel, nowMs);
   const airing = live ? ((playheadMs ?? nowMs) != null ? airingAt(channel, playheadMs ?? nowMs) : null) : tuned.airing;
   const item = airing?.item;
+  const onAir = useAdBreak(live ? channel : null, airing, playheadMs);
   const watchUrl = channel.kind === "user" ? `/c#${channel.payload}` : `/?ch=${channel.id}`;
 
   return (
@@ -52,6 +54,9 @@ function EmbeddedChannel({ channel }) {
         startAt={live ? null : tuned.startAt}
         liveStartMs={live ? null : (airing?.startMs ?? null)}
         live={live}
+        adBreak={onAir.adBreak}
+        breaks={onAir.breaks}
+        adLinkTarget="_blank"
         programme={live && airing ? { startMs: airing.startMs, endMs: airing.endMs } : null}
         onPlayhead={live ? (ms) => setPlayheadMs((p) => (p != null && Math.abs(p - ms) < 1000 ? p : ms)) : undefined}
         onEnded={live ? undefined : tuned.advance}
@@ -60,7 +65,8 @@ function EmbeddedChannel({ channel }) {
         sound={{ on: prefs.soundOn, volume: prefs.volume }}
         onSoundChange={({ on, volume }) => setPrefs({ soundOn: on, volume })}
         overlay={
-          item && (
+          item &&
+          (!live || onAir.kind === "programme") && (
             <p className={styles.bug}>
               <span className="tabular">{channel.number}</span> {item.title}
             </p>

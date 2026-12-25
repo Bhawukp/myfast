@@ -14,7 +14,8 @@
     "test:e2e": "playwright test",
     "probe": "node scripts/probe-library.mjs",
     "media:package": "bash scripts/package-title.sh",
-    "media:serve": "node scripts/serve-media.mjs"
+    "media:serve": "node scripts/serve-media.mjs",
+    "media:ads": "node scripts/make-ads.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

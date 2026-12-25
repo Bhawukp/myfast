@@ -6,8 +6,8 @@ test("guide shows every channel with what's on now, matching the player", async 
   await page.goto("/guide");
   const rows = page.getByRole("region", { name: /^\d{3} / });
   // The four built-in channels plus the e2e build's test channel.
-  await expect(rows).toHaveCount(5);
-  await expect(page.locator('[data-state="live"]')).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
+  await expect(page.locator('[data-state="live"]')).toHaveCount(6);
   const first = onNow("open-cinema");
   test.skip(first.remainingSec < 10, "programme boundary; retry");
   await expect(page.getByRole("region", { name: "101 Open Cinema" }).locator('[data-state="live"]')).toHaveAccessibleName(new RegExp(`^${first.title} On now`));

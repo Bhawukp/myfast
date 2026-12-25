@@ -5,11 +5,17 @@ const isDev = process.env.NODE_ENV !== "production";
  * purpose: on an https deployment the browser's mixed-content rules already block insecure media, and
  * the probe explains that to the user; on localhost it lets the local media server work.
  * Next's inline bootstrap scripts need 'unsafe-inline' (a nonce would make every page dynamic).
+ * Only the Ad Lab may load Google's IMA SDK (client-side ads demo) and its ad iframes.
  */
-function csp({ embed }) {
+const IMA =
+  "https://imasdk.googleapis.com https://*.googlesyndication.com https://*.doubleclick.net https://*.googleadservices.com https://*.2mdn.net https://*.adtrafficquality.google";
+
+function csp({ embed, ima = false }) {
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${ima ? ` ${IMA}` : ""}`,
+    // Served over http (localhost), the SDK frames itself over http too.
+    ...(ima ? [`frame-src ${IMA} http://imasdk.googleapis.com`] : []),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self'",
@@ -42,10 +48,14 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: "/((?!embed).*)",
+        source: "/((?!embed|ads).*)",
         headers: [...common, { key: "Content-Security-Policy", value: csp({ embed: false }) }, { key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       { source: "/embed", headers: [...common, { key: "Content-Security-Policy", value: csp({ embed: true }) }] },
+      {
+        source: "/ads",
+        headers: [...common, { key: "Content-Security-Policy", value: csp({ embed: false, ima: true }) }, { key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
     ];
   },
 };
