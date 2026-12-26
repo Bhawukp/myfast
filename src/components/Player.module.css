@@ -842,3 +842,32 @@
     forced-color-adjust: none;
   }
 }
+
+/* LiveDub captions */
+.captions {
+  position: absolute;
+  inset: auto 6% clamp(18px, 6cqi, 48px);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.frame[data-chrome="on"] .captions {
+  transform: translateY(calc(-1 * clamp(40px, 7cqi, 64px)));
+}
+
+.caption {
+  max-width: 34ch;
+  margin: 0;
+  padding: 0.25em 0.6em;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.72);
+  font-size: clamp(15px, 3.2cqi, 34px);
+  font-weight: 600;
+  line-height: 1.32;
+  text-align: center;
+  color: #fff;
+  text-wrap: balance;
+}

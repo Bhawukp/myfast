@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BarsMark } from "@/components/BarsMark.js";
 import { StarIcon } from "@/components/icons.js";
+import { LiveDubButton, LiveDubPanel, useLiveDub } from "@/components/LiveDub.js";
 import { Player } from "@/components/Player.js";
 import { LICENCES, titleById } from "@/content/library.js";
 import { stillFor } from "@/content/stills.js";
@@ -98,6 +99,7 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
   const liveAiring = live && (playheadMs ?? nowMs) != null ? airingAt(channel, playheadMs ?? nowMs) : null;
   const airing = live ? liveAiring : tuned.airing;
   const onAir = useAdBreak(live ? channel : null, airing, playheadMs);
+  const dub = useLiveDub(live ? channel : null);
   const { startAt, advance } = tuned;
   const lineupIds = [...(custom ? [CUSTOM_ID] : []), ...lineup.map((c) => c.id)];
   const welcome = resumed && !selectedId ? channel : null;
@@ -256,6 +258,9 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
           liveUrls={liveUrls}
           adBreak={onAir.adBreak}
           breaks={onAir.breaks}
+          captionAt={live ? dub.captionAt : undefined}
+          controlsExtra={<LiveDubButton dub={dub} />}
+          onVideoElement={dub.onVideoElement}
           programme={live && airing ? { startMs: airing.startMs, endMs: airing.endMs } : null}
           onPlayhead={live ? (ms) => setPlayhead((p) => (p?.key === liveKey && Math.abs(p.ms - ms) < 1000 ? p : { key: liveKey, ms })) : undefined}
           onEnded={channel && !live ? advance : undefined}
@@ -276,6 +281,7 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
             <>
               <ChannelOsd key={`osd-${activeId}`} channel={channel} custom={custom} digits={digits} miss={miss} />
               {!prefs.seenSwipeHint && lineupIds.length > 1 && <SwipeHint />}
+              <LiveDubPanel dub={dub} />
             </>
           }
         />

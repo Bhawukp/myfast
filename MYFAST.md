@@ -47,7 +47,7 @@
 | BYOV | `src/lib/userChannels.js` (channel ⇄ link payload, validation), `sources.js` (link normalising), `probe.js` (in-browser link checks) |
 | Prod | `next.config.mjs` (CSP + security headers; only `/embed` frameable), `robots.js`, `sitemap.js`, `opengraph-image.js`, `not-found.js`, `error.js`, `.env.example` |
 | Live | `src/lib/live/playlist.js` (HLS/DASH generator), `mediaIndex.js` (MPD parser), `src/app/live/[channel]/[file]/route.js`, `src/lib/media.js` (media base URL, live paths), `scripts/build-media-index.mjs` |
-| Tests | `tests/*.test.js` (52 unit) · `e2e/*.spec.js` (36 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
+| Tests | `tests/*.test.js` (55 unit) · `e2e/*.spec.js` (38 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
 
 ### Status
 - ✅ Phase 0 (foundations) · ✅ UI pass · ✅ Phase 1 (live linear TV, guide, BYOV creator, embeds, prod hardening). Owner tested Phase 1: works.
@@ -55,6 +55,7 @@
 - ✅ **Phase 3 (ads)**, 25 Dec 2026. Owner asked (25 Dec) to go straight through to Phase 6 and test everything at the end,
   pushing after each phase. Decisions: Phase 6 = **reactions only, no chat, no realtime backend**; **no build-time Whisper
   captions** (Phase 4 is live on-device AI only); **skip the portfolio entry** (owner adds it; leave paste-ready text here).
+- ✅ **Phase 4 (LiveDub)**, 26 Dec 2026.
 
 ### Owner decisions for the next phases (25 Dec 2026)
 - **Work one phase at a time and stop**; the owner watches token usage. Keep sessions lean.
@@ -65,6 +66,22 @@
 - **Phase 6 realtime backend** (watch-together chat): ask the owner when Phase 6 starts (Cloudflare DO free tier was the plan).
 - Guide a11y: `target-size` flags cells partly under the sticky channel column (Lighthouse a11y 96 on /guide, also in
   Phase 1). Fix in Phase 6's accessibility pass by moving the channel column out of the scroll area.
+
+### Phase 4: what was built
+- `src/lib/livedub/engine.js` (main thread): polls `/live/<ch>/audio.m3u8`, maps segments to wall-clock time, skips
+  non-programme pieces, decodes init+segments with `OfflineAudioContext(…, 16000).decodeAudioData` (resamples), groups
+  8 s windows (each segment once), schedules only windows that will still be ahead after a measured processing time.
+  Translation: Chrome `Translator` when available (a downloading pack takes over later), else Opus-MT in the worker.
+  Dub: `speechSynthesis`, rate fitted to the cue slot (≤1.6×), `video.volume` ducked to 25 %.
+- `src/lib/livedub/livedub.worker.js`: transformers.js 4.3 pipelines. WebGPU: `onnx-community/whisper-base`
+  (fp32 encoder, q4 decoder); CPU: `Xenova/whisper-tiny.en` q8. Filters Whisper's music/silence noise.
+- UI: `src/components/LiveDub.js` (hook, CC button in the player bar, panel + HUD); captions drawn by the Player
+  (`captionAt`) inside the frame so they work in full screen. `?livedub=1` opens the panel (the LiveDub house ad).
+- CSP: `script-src` adds `'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net` (ONNX Runtime's wasm).
+- Measured in headless Chrome (software WebGPU, slowest case): ~4.1 s per 8 s window (1.9× real time), cues ready
+  ~1 s ahead of the picture; a real Hindi caption rendered. Real GPUs are far faster.
+- Not done (by design/decision): build-time Whisper captions (owner declined); the generic capture path
+  (MediaElementAudioSource → AudioWorklet) is left for the Phase 7 extension, which can't read playlists ahead.
 
 ### Phase 3: what was built
 - `src/lib/live/pieces.js`: programme slot → pieces (opening pod, ident, film parts cut on 4 s boundaries, bumpered
@@ -301,7 +318,7 @@ A one-shot launch post is the pattern that didn't work for StreamDoctor.
 - **HLS Interstitials** support (Shaka) as the modern approach.
 - **Exit:** "SSAI vs CSAI, visualised."
 
-### Phase 4: LiveDub, on-device AI subtitles and dubbing (≈ weeks 7–10) · *main viral demo*
+### Phase 4: LiveDub, on-device AI subtitles and dubbing (≈ weeks 7–10) · *main viral demo* · ✅ DONE (26 Dec 2026)
 - Capture programme audio: `MediaElementAudioSourceNode` → `AudioWorklet` → 16 kHz mono chunks.
 - **Whisper on WebGPU** in a Web Worker → timed cues → injected as a live text track into Shaka.
 - **Translate** cues on-device (Translator API → NLLB fallback) → any-language subtitles.

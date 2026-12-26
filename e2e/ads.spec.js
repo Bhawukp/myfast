@@ -32,7 +32,8 @@ test("a break shows 'Ad 1 of 1' with a countdown and link, fires beacons, holds 
   await page.goto("/?ch=test-ads");
   await expectPlaying(page);
   const badge = page.getByText(/^1 of 1 · \d:\d\d$/);
-  await expect(badge).toBeVisible({ timeout: 50_000 });
+  // Start checking early in a spot (5+ s left), so the break can't end mid-assertion on a slow machine.
+  await expect(page.getByText(/^1 of 1 · 0:0[5-9]$/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("link", { name: /Learn more/ })).toHaveAttribute("href", "/library");
   await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
   await expect(page.locator('[class*="progressBreak"]')).toHaveCount(2);

@@ -13,7 +13,8 @@ const IMA =
 function csp({ embed, ima = false }) {
   return [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${ima ? ` ${IMA}` : ""}`,
+    // LiveDub: ONNX Runtime's WebAssembly comes from jsDelivr and is instantiated from a blob.
+    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net${isDev ? " 'unsafe-eval'" : ""}${ima ? ` ${IMA}` : ""}`,
     // Served over http (localhost), the SDK frames itself over http too.
     ...(ima ? [`frame-src ${IMA} http://imasdk.googleapis.com`] : []),
     "style-src 'self' 'unsafe-inline'",

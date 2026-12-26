@@ -94,6 +94,8 @@ function toggleFullscreen(frame, video) {
  * - `adBreak` ({ ad, index, count, remainingSec }) is the stitched spot on screen: the player shows
  *   "Ad 1 of 2 · 0:23" and the advertiser's link, and holds Restart / Go live until the break ends.
  *   `breaks` ([{ from, to }], fractions of the programme slot) are marked on the progress bar.
+ * - `captionAt(ms)` returns the caption ({ text, lang }) for the picture's wall-clock time (LiveDub);
+ *   `controlsExtra` goes in the control bar; `onVideoElement` receives the <video> (for dub ducking).
  */
 export function Player({
   src,
@@ -108,6 +110,9 @@ export function Player({
   adBreak = null,
   breaks = [],
   adLinkTarget,
+  captionAt,
+  controlsExtra,
+  onVideoElement,
   onEnded,
   preload = [],
   label,
@@ -151,6 +156,10 @@ export function Player({
   const [hovering, setHovering] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const pipSupported = usePipSupported();
+  const onVideoElementRef = useRef(onVideoElement);
+  useEffect(() => {
+    onVideoElementRef.current?.(videoRef.current);
+  }, []);
 
   const error = failure && (failure.global || failure.id === loadId) ? failure.info : null;
   const tuning = !error && loaded !== loadId;
@@ -485,6 +494,8 @@ export function Player({
 
         {showPicture && overlay}
 
+        {showPicture && <Caption cue={captionAt?.(time.playheadMs)} />}
+
         {showPicture && adBreak && (
           <div className={styles.adBreak}>
             <p className={styles.adBadge}>
@@ -646,6 +657,8 @@ export function Player({
 
               <span className={styles.spacer} />
 
+              {controlsExtra}
+
               {quality && (
                 <span className={`tabular ${styles.quality}`} title={[protocol?.toUpperCase(), formatBitrate(stats?.bandwidth)].filter(Boolean).join(" · ")}>
                   {quality}
@@ -679,6 +692,18 @@ export function Player({
           />
         )}
       </div>
+    </div>
+  );
+}
+
+/** A caption line, drawn inside the frame so it works in full screen and on a TV. */
+function Caption({ cue }) {
+  if (!cue?.text) return <div className={styles.captions} aria-hidden="true" />;
+  return (
+    <div className={styles.captions} aria-hidden="true">
+      <p lang={cue.lang} className={styles.caption}>
+        {cue.text}
+      </p>
     </div>
   );
 }

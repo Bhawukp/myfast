@@ -5,7 +5,20 @@
 Free 24/7 TV channels in the browser, built from open-licence films, with on-device AI subtitles and dubbing (coming in later phases).
 Runs on free tiers only: Next.js on Vercel Hobby, Cloudflare Workers, Shaka Player and on-device inference.
 
-## Status: Phase 3 (ads, done the way the industry does it)
+## Status: Phase 4 (LiveDub: on-device AI subtitles and dubbing)
+
+- **LiveDub** (CC button in the player on any built-in channel): English subtitles, translated subtitles (Hindi,
+  Spanish, French, German; plus Bengali, Tamil, Marathi, Japanese and Portuguese where Chrome's built-in translator
+  exists) or a spoken **dub** with the film's sound ducked underneath. All on the viewer's device: Whisper (transformers.js)
+  in a Web Worker on **WebGPU**, falling back to WebAssembly on 4-core/4 GB devices; Chrome's on-device Translator API,
+  falling back to Opus-MT models; `speechSynthesis` for the dub. Nothing is uploaded.
+- **Reads ahead instead of lagging behind.** The live audio playlist lists every segment with its wall-clock time, so
+  LiveDub decodes the programme audio the picture is about to show (skipping ads and idents via the shared schedule),
+  transcribes it in 8-second windows scheduled one measured processing time ahead, and has the cue ready in time.
+- **Live HUD:** model, GPU/CPU path, translation engine, ms per window, speed vs real time, seconds ready ahead, words/s.
+- Honest limits in the UI: small devices are told why it's off; the first use downloads the model (~40–80 MB, cached).
+
+## Phase 3 (ads, done the way the industry does it)
 
 - **Ad breaks are stitched into every live stream (SSAI).** Each programme slot airs as pieces: an opening ad pod, the
   channel ident, the film cut on 4-second segment boundaries, and mid-programme breaks every few minutes with "back in a
@@ -64,7 +77,7 @@ dragging or with arrow keys, rename, pick a colour, confirm rights, **Go live**.
 **Production**: security headers and CSP (`next.config.mjs`), robots, sitemap, Open Graph image, web manifest,
 designed 404 and error pages, `NEXT_PUBLIC_SITE_URL` for canonical URLs.
 
-Tests: 52 unit tests (`npm test`) and 36 Playwright tests against real Chrome (`npm run test:e2e`).
+Tests: 55 unit tests (`npm test`) and 38 Playwright tests against real Chrome (`npm run test:e2e`).
 
 ## Scripts
 
