@@ -196,7 +196,9 @@ export function splitCue(cue, maxChars = 64) {
       line = w;
     } else line = next;
   }
-  if (line) parts.push(line);
+  // A word or two left over reads better on the end of the caption before it.
+  if (line && parts.length && line.length < 14) parts[parts.length - 1] += ` ${line}`;
+  else if (line) parts.push(line);
   const chars = parts.reduce((n, p) => n + p.length, 0) || 1;
   let at = cue.start;
   return parts.map((text) => {

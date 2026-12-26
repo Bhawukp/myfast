@@ -67,6 +67,8 @@ test("captions split into readable lines, keep every word and share the time", (
   assert.equal(parts.map((p) => p.text).join(" "), text);
   assert.equal(parts[0].start, 10);
   assert.ok(Math.abs(parts.at(-1).end - 18) < 0.01);
+  const tail = P.splitCue({ start: 0, end: 4, text: "¿Tienes tu robótica y yo sólo quiero ser impresionante en el espacio?" });
+  assert.equal(tail.length, 1, "no lonely last word");
   assert.match(P.toVtt(parts), /^WEBVTT\n\n1\n00:00:10\.000 --> 00:00:/);
 });
 
