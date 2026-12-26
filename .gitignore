@@ -8,4 +8,6 @@ playwright-report/
 .env*
 .DS_Store
 *.log
+extension/dist/
+extension/*.zip
 !.env.example

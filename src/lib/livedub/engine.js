@@ -13,43 +13,13 @@
  */
 import { pieceAt } from "../live/pieces.js";
 import { airingAt } from "../schedule.js";
+import { SAMPLE_RATE, speechRate, Translation } from "./core.js";
 
-const SAMPLE_RATE = 16000;
+export { detectTier, hasBuiltinTranslator, LANGUAGES } from "./core.js";
+
 const WINDOW_SEGS = 2;
 const LOOKAHEAD_MS = 75_000;
 const POLL_MS = 4000;
-
-export const LANGUAGES = [
-  { code: "en", label: "English", native: "English" },
-  { code: "hi", label: "Hindi", native: "हिन्दी" },
-  { code: "es", label: "Spanish", native: "Español" },
-  { code: "fr", label: "French", native: "Français" },
-  { code: "de", label: "German", native: "Deutsch" },
-  { code: "bn", label: "Bengali", native: "বাংলা", builtinOnly: true },
-  { code: "ta", label: "Tamil", native: "தமிழ்", builtinOnly: true },
-  { code: "mr", label: "Marathi", native: "मराठी", builtinOnly: true },
-  { code: "ja", label: "Japanese", native: "日本語", builtinOnly: true },
-  { code: "pt", label: "Portuguese", native: "Português", builtinOnly: true },
-];
-
-/** What this device can do: WebGPU, the CPU fallback, or nothing (too small to run a speech model). */
-export async function detectTier() {
-  if (typeof window === "undefined" || typeof Worker === "undefined" || typeof OfflineAudioContext === "undefined") {
-    return { tier: "none", reason: "This browser can't run on-device AI." };
-  }
-  try {
-    const adapter = await navigator.gpu?.requestAdapter();
-    if (adapter) return { tier: "webgpu" };
-  } catch {
-    // fall through to the CPU
-  }
-  const cores = navigator.hardwareConcurrency ?? 2;
-  const memory = navigator.deviceMemory ?? 4;
-  if (cores >= 4 && memory >= 4) return { tier: "wasm" };
-  return { tier: "none", reason: "This device is too small to run a speech model smoothly." };
-}
-
-export const hasBuiltinTranslator = () => typeof window !== "undefined" && "Translator" in window;
 
 /** Parses a live media playlist into segments with absolute URLs, init segments and wall-clock times. */
 export function parsePlaylist(text, baseUrl) {
@@ -102,31 +72,14 @@ export class LiveDubEngine {
     this.prepareTranslator(target);
   }
 
-  async prepareTranslator(target) {
-    this.builtin = null;
-    if (target === "en") return this.set({ translator: null });
-    const lang = LANGUAGES.find((l) => l.code === target);
-    if (!lang?.builtinOnly) this.set({ translator: "Opus-MT (on-device)" });
-    if (!hasBuiltinTranslator()) {
-      if (lang?.builtinOnly) this.set({ status: "error", error: `${lang.label} needs Chrome's built-in translator, which isn't available here.` });
-      return;
-    }
-    try {
-      const options = { sourceLanguage: "en", targetLanguage: target };
-      const availability = await window.Translator.availability(options);
-      if (availability === "unavailable") {
-        if (lang?.builtinOnly) this.set({ status: "error", error: `Chrome can't translate into ${lang.label} on this device.` });
-        return;
-      }
-      // "available" is instant; a language pack still downloading takes over when it's ready.
-      if (availability !== "available") this.set({ translator: `${this.state.translator ?? "Waiting"} · Chrome pack downloading` });
-      const t = await window.Translator.create(options);
-      if (this.state.target !== target) return t.destroy?.();
-      this.builtin = t;
-      this.set({ translator: "Chrome built-in (on-device)" });
-    } catch {
-      if (lang?.builtinOnly) this.set({ status: "error", error: `Chrome's translator couldn't start for ${lang.label}.` });
-    }
+  prepareTranslator(target) {
+    this.translation?.close();
+    this.translation = new Translation({
+      target,
+      viaWorker: (texts, to) => this.workerTranslate(texts, to),
+      onState: ({ translator, error }) => this.set(error ? { status: "error", error } : { translator }),
+    });
+    return this.translation.prepare();
   }
 
   onWorker(msg, files) {
@@ -157,7 +110,6 @@ export class LiveDubEngine {
       const job = this.pending.get(msg.id);
       this.pending.delete(msg.id);
       job?.resolve(msg.texts);
-      this.stats.translateMs += msg.ms;
     } else if (msg.type === "error") {
       const job = this.pending.get(msg.id);
       this.pending.delete(msg.id);
@@ -185,15 +137,16 @@ export class LiveDubEngine {
 
   async translate(texts) {
     const t0 = performance.now();
-    if (this.builtin) {
-      const out = await Promise.all(texts.map((t) => this.builtin.translate(t)));
-      this.stats.translateMs += performance.now() - t0;
-      return out;
-    }
+    const out = await this.translation.run(texts);
+    this.stats.translateMs += performance.now() - t0;
+    return out;
+  }
+
+  workerTranslate(texts, target) {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ type: "translate", id, texts, target: this.state.target });
+      this.worker.postMessage({ type: "translate", id, texts, target });
     });
   }
 
@@ -299,9 +252,7 @@ export class LiveDubEngine {
     const voice = speechSynthesis.getVoices().find((v) => v.lang?.toLowerCase().startsWith(cue.lang));
     if (voice) u.voice = voice;
     // Fit the line into its slot: speak faster (up to 1.6×) when the translation runs long.
-    const words = cue.text.split(/\s+/).length;
-    const slotSec = Math.max(0.8, (cue.endMs - cue.startMs) / 1000);
-    u.rate = Math.min(1.6, Math.max(1, words / 2.6 / slotSec));
+    u.rate = speechRate(cue.text, cue.endMs - cue.startMs);
     if (video && this.duckFrom == null) {
       this.duckFrom = video.volume;
       video.volume = Math.max(0.05, video.volume * 0.25);
@@ -334,7 +285,7 @@ export class LiveDubEngine {
   stop(video) {
     clearInterval(this.timer);
     this.worker?.terminate();
-    this.builtin?.destroy?.();
+    this.translation?.close();
     if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
     if (video && this.duckFrom != null) video.volume = this.duckFrom;
     this.duckFrom = null;

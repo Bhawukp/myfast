@@ -3,11 +3,12 @@
  * Nothing leaves the browser except the one-time model download from the Hugging Face CDN, which the
  * browser caches. Runs on WebGPU when available, otherwise WebAssembly on the CPU.
  *
- * Messages in:  { type: "load", device } · { type: "transcribe", id, audio, startMs } · { type: "translate", id, texts, target }
+ * Messages in:  { type: "load", device, ortBase? } (ortBase: where ONNX Runtime's wasm is, if not the CDN) · { type: "transcribe", id, audio, startMs } · { type: "translate", id, texts, target }
  * Messages out: { type: "progress", ... } · { type: "ready", model, device } · { type: "cues", id, cues, ms }
  *               { type: "translated", id, texts, ms } · { type: "error", id?, message }
  */
 import { env, pipeline } from "@huggingface/transformers";
+import { isBelievable, tidy } from "./core.js";
 
 env.allowLocalModels = false;
 
@@ -55,7 +56,7 @@ async function transcribe({ id, audio, startMs }) {
   const cues = [];
   for (const c of out.chunks ?? []) {
     const text = c.text.trim();
-    if (!text || NOISE.test(text)) continue;
+    if (!text || NOISE.test(text) || !isBelievable(text)) continue;
     const [from, to] = c.timestamp;
     const startSec = Math.max(0, from ?? 0);
     const endSec = Math.min(seconds, to ?? Math.min(seconds, startSec + 3));
@@ -74,8 +75,32 @@ async function translate({ id, texts, target }) {
     translators.set(target, t);
   }
   const pipe = await t;
-  const out = await pipe(texts);
-  self.postMessage({ type: "translated", id, texts: out.map((o) => o.translation_text), ms: performance.now() - t0 });
+  // One line at a time: padding a batch makes these small models ramble after the shorter lines.
+  const out = [];
+  for (const text of texts) {
+    const [{ translation_text }] = await pipe(text, { max_new_tokens: Math.min(200, 24 + text.length) });
+    out.push(tidy(translation_text) || text);
+  }
+  self.postMessage({ type: "translated", id, texts: out, ms: performance.now() - t0 });
+}
+
+/** Supertonic TTS 2 (OpenRAIL-M): the languages it speaks. Used by Creator Studio, where a dub must be real audio. */
+const TTS = "onnx-community/Supertonic-TTS-2-ONNX";
+let tts = null;
+let voice = null;
+
+async function speak({ id, text, lang, voiceId, speed, device }) {
+  tts ??= pipeline("text-to-speech", TTS, { device: device === "webgpu" ? "webgpu" : "wasm", progress_callback: progress("tts") }).catch((err) => {
+    tts = null;
+    throw err;
+  });
+  const pipe = await tts;
+  if (voice?.id !== voiceId) {
+    const res = await fetch(`https://huggingface.co/${TTS}/resolve/main/voices/${voiceId}.bin`);
+    voice = { id: voiceId, data: new Float32Array(await res.arrayBuffer()) };
+  }
+  const out = await pipe(`<${lang}>${text}</${lang}>`, { speaker_embeddings: voice.data, num_inference_steps: 5, speed });
+  self.postMessage({ type: "spoken", id, audio: out.audio, rate: out.sampling_rate });
 }
 
 // One job at a time: the model isn't re-entrant, and order keeps the nearest window first.
@@ -84,9 +109,18 @@ self.onmessage = (e) => {
   const msg = e.data;
   queue = queue.then(async () => {
     try {
-      if (msg.type === "load") await load(msg.device);
+      if (msg.type === "load") {
+        // Browser extensions may not run remote code, so they ship the runtime and point here.
+        if (msg.ortBase) {
+          const file = `${msg.ortBase}ort-wasm-simd-threaded.asyncify`;
+          env.useWasmCache = false;
+          env.backends.onnx.wasm.wasmPaths = { mjs: `${file}.mjs`, wasm: `${file}.wasm` };
+        }
+        await load(msg.device);
+      }
       else if (msg.type === "transcribe") await transcribe(msg);
       else if (msg.type === "translate") await translate(msg);
+      else if (msg.type === "speak") await speak(msg);
     } catch (err) {
       self.postMessage({ type: "error", id: msg.id, message: String(err?.message ?? err) });
     }

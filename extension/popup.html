@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>LiveDub</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <main>
+      <header><h1>LiveDub</h1><p id="status" role="status">Off</p></header>
+      <progress id="progress" max="1" value="0" aria-label="Model download" hidden></progress>
+      <label class="field"><span>Language</span><select id="target"></select></label>
+      <fieldset class="field"><legend>Mode</legend>
+        <div class="seg"><label><input type="radio" name="mode" value="subtitles" /><span>Subtitles</span></label><label><input type="radio" name="mode" value="dub" /><span>Spoken dub</span></label></div>
+      </fieldset>
+      <fieldset class="field"><legend>Caption size</legend>
+        <div class="seg"><label><input type="radio" name="size" value="s" /><span>Small</span></label><label><input type="radio" name="size" value="m" /><span>Medium</span></label><label><input type="radio" name="size" value="l" /><span>Large</span></label></div>
+      </fieldset>
+      <label class="field"><span>Model</span><select id="model"><option value="auto">Best for this device</option><option value="light">Light (CPU, English speech)</option></select></label>
+      <button id="go" type="button">Turn on for this tab</button>
+      <dl id="stats" hidden><div><dt>Model</dt><dd id="s-model"></dd></div><div><dt>Speed</dt><dd id="s-speed"></dd></div><div><dt>Behind speech</dt><dd id="s-lag"></dd></div><div><dt>Translation</dt><dd id="s-tr"></dd></div></dl>
+      <p class="fine">Runs on this device. No sound or text is uploaded. Understands English speech. Copy-protected video (Netflix, Prime) can&rsquo;t be read. Shortcut: Alt+Shift+L.</p>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

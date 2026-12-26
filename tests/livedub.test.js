@@ -45,3 +45,47 @@ test("languages: on-device fallback models cover the core set; the rest need Chr
   assert.deepEqual(core, ["en", "hi", "es", "fr", "de"]);
   assert.ok(LANGUAGES.every((l) => l.label && l.native));
 });
+
+test("Segmenter cuts at pauses, caps long speech and drops silence", async () => {
+  const { Segmenter, SAMPLE_RATE } = await import("../src/lib/livedub/core.js");
+  const tone = (sec, amp) => Float32Array.from({ length: Math.round(sec * SAMPLE_RATE) }, (_, i) => amp * Math.sin(i / 5));
+  const run = (parts) => {
+    const out = [];
+    const seg = new Segmenter({ onWindow: (w) => out.push(w) });
+    let at = 1000;
+    for (const p of parts) {
+      seg.push(p, at);
+      at += (p.length / SAMPLE_RATE) * 1000;
+    }
+    return out;
+  };
+  const cut = run([tone(3, 0.2), tone(0.6, 0), tone(3, 0.2), tone(0.6, 0)]);
+  assert.equal(cut.length, 2);
+  assert.equal(cut[0].startMs, 1000);
+  assert.ok(Math.abs(cut[0].audio.length / SAMPLE_RATE - 3.27) < 0.1);
+  assert.ok(Math.abs(cut[1].startMs - (1000 + cut[0].audio.length / 16)) < 1, "windows are contiguous");
+  assert.equal(run([tone(15, 0.2)]).length, 2, "7 s cap");
+  assert.equal(run([tone(20, 0)]).length, 0, "silence never reaches the model");
+});
+
+test("mono 16 kHz conversion, speech rate and hallucination filter", async () => {
+  const { isBelievable, speechRate, toMono16k } = await import("../src/lib/livedub/core.js");
+  const out = toMono16k([new Float32Array(48000).fill(0.5), new Float32Array(48000).fill(-0.1)], 48000);
+  assert.equal(out.length, 16000);
+  assert.ok(Math.abs(out[8000] - 0.2) < 1e-6);
+  assert.equal(speechRate("one two", 4000), 1);
+  assert.equal(speechRate("a b c d e f g h i j k l m n o p", 2000), 1.6);
+  assert.equal(isBelievable("you you you you you you you"), false);
+  assert.equal(isBelievable("... ♪"), false);
+  assert.equal(isBelievable("मुझे माफ करना"), true);
+  assert.equal(isBelievable("The rocket is ready to launch, captain."), true);
+});
+
+test("tidy cuts the runs small translation models get stuck in, and leaves normal text alone", async () => {
+  const { tidy } = await import("../src/lib/livedub/core.js");
+  assert.equal(tidy("Eres un idiota, Tom..............."), "Eres un idiota, Tom…");
+  assert.equal(tidy("pasiones...????????!!?!!"), "pasiones.");
+  assert.equal(tidy("es...dododododododododo"), "es...do");
+  assert.equal(tidy("no no no no no no quiero"), "no quiero");
+  for (const ok of ["No, no, no... ¡para!", "¿Qué?!", "मुझे माफ करना।", "Mississippi banana", "1000000 rupees", "That is that."]) assert.equal(tidy(ok), ok);
+});
