@@ -7,6 +7,7 @@ import { BarsMark } from "@/components/BarsMark.js";
 import { CloseIcon } from "@/components/icons.js";
 import { titleById } from "@/content/library.js";
 import { stillFor } from "@/content/stills.js";
+import { titleNotes } from "@/content/titleNotes.js";
 import { formatClock, formatIn, useNow } from "@/lib/clock.js";
 import { icsEvent } from "@/lib/ics.js";
 import { builtinLineup, channelLabel, fromUserChannel } from "@/lib/lineup.js";
@@ -322,7 +323,12 @@ function AiringDetails({ channel, airing, nowMs, onClose }) {
               ? "ended"
               : `starts ${formatIn(airing.startMs - nowMs)}`}
         </p>
-        {title && <p className={styles.detailsLogline}>{title.logline}</p>}
+        {title && <p className={styles.detailsLogline}>{titleNotes[title.id]?.synopsis ?? title.logline}</p>}
+        {title && titleNotes[title.id]?.warnings.length > 0 && (
+          <p className={styles.detailsWarnings}>
+            <span className="label">Content notes</span> {titleNotes[title.id].warnings.join(" · ")}
+          </p>
+        )}
         <div className={styles.actions}>
           <Link
             href={watchHref(channel)}

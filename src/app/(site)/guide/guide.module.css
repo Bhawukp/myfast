@@ -508,3 +508,13 @@
     background-position: -300% 0;
   }
 }
+
+.detailsWarnings {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.detailsWarnings :global(.label) {
+  margin-right: 6px;
+  color: var(--bar-yellow);
+}

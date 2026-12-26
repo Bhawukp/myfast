@@ -47,7 +47,7 @@
 | BYOV | `src/lib/userChannels.js` (channel ⇄ link payload, validation), `sources.js` (link normalising), `probe.js` (in-browser link checks) |
 | Prod | `next.config.mjs` (CSP + security headers; only `/embed` frameable), `robots.js`, `sitemap.js`, `opengraph-image.js`, `not-found.js`, `error.js`, `.env.example` |
 | Live | `src/lib/live/playlist.js` (HLS/DASH generator), `mediaIndex.js` (MPD parser), `src/app/live/[channel]/[file]/route.js`, `src/lib/media.js` (media base URL, live paths), `scripts/build-media-index.mjs` |
-| Tests | `tests/*.test.js` (55 unit) · `e2e/*.spec.js` (38 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
+| Tests | `tests/*.test.js` (61 unit) · `e2e/*.spec.js` (40 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
 
 ### Status
 - ✅ Phase 0 (foundations) · ✅ UI pass · ✅ Phase 1 (live linear TV, guide, BYOV creator, embeds, prod hardening). Owner tested Phase 1: works.
@@ -56,6 +56,7 @@
   pushing after each phase. Decisions: Phase 6 = **reactions only, no chat, no realtime backend**; **no build-time Whisper
   captions** (Phase 4 is live on-device AI only); **skip the portfolio entry** (owner adds it; leave paste-ready text here).
 - ✅ **Phase 4 (LiveDub)**, 26 Dec 2026.
+- ✅ **Phase 5 (AI guide + channel builder)**, 26 Dec 2026.
 
 ### Owner decisions for the next phases (25 Dec 2026)
 - **Work one phase at a time and stop**; the owner watches token usage. Keep sessions lean.
@@ -66,6 +67,15 @@
 - **Phase 6 realtime backend** (watch-together chat): ask the owner when Phase 6 starts (Cloudflare DO free tier was the plan).
 - Guide a11y: `target-size` flags cells partly under the sticky channel column (Lighthouse a11y 96 on /guide, also in
   Phase 1). Fix in Phase 6's accessibility pass by moving the channel column out of the scroll area.
+
+### Phase 5: what was built
+- `src/content/titleNotes.js`: build-time AI notes (synopsis, moods, topics, dialogue, audience, warnings), committed.
+- `src/lib/ask.js`: deterministic parser → AskQuery; `rank()` with reasons, hard constraints (length, dialogue, kids,
+  avoided moods) and near misses; asked-for moods are required unless nothing fits; `buildChannel()` → user channel.
+- `src/lib/askModel.js`: Chrome Prompt API (`LanguageModel`) only if already `available`, JSON-schema constrained,
+  6 s timeout, merged with the parser so neither drops a constraint.
+- `/ask` page; guide details show synopsis + content notes. Chapter markers were **not** done: no reliable scene data
+  without a build-time model pass; left as an open item. WebMCP declined by the owner.
 
 ### Phase 4: what was built
 - `src/lib/livedub/engine.js` (main thread): polls `/live/<ch>/audio.m3u8`, maps segments to wall-clock time, skips
@@ -332,7 +342,7 @@ A one-shot launch post is the pattern that didn't work for StreamDoctor.
 - **Exit:** split-screen video of an English film with live Hindi subtitles and then a Spanish dub,
   "running entirely in my browser, ₹0."
 
-### Phase 5: AI programme guide and channel builder (≈ weeks 10–11)
+### Phase 5: AI programme guide and channel builder (≈ weeks 10–11) · ✅ DONE (26 Dec 2026)
 - Auto-generated synopses, genres, content warnings and chapter markers (build-time Ollama,
   or on-device Summarizer API where available).
 - **Natural-language search:** "something short and funny with no dialogue."

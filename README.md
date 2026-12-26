@@ -5,7 +5,19 @@
 Free 24/7 TV channels in the browser, built from open-licence films, with on-device AI subtitles and dubbing (coming in later phases).
 Runs on free tiers only: Next.js on Vercel Hobby, Cloudflare Workers, Shaka Player and on-device inference.
 
-## Status: Phase 4 (LiveDub: on-device AI subtitles and dubbing)
+## Status: Phase 5 (AI programme guide and channel builder)
+
+- **Ask (`/ask`):** type what you feel like ("something short and funny with no dialogue", "weird but not scary",
+  "a beautiful film the kids can watch"). MyFAST shows what it understood as chips, ranks the library with the reasons
+  each film matches, its content notes and when it airs next, and lists near misses with why they missed.
+- **Describe a channel and it goes live:** "make me a sci-fi night channel" builds a named, tinted channel from the
+  matches (shortest first) and puts it on air with one click, as a shareable channel link (no server, no account).
+- **Understood on the device:** a deterministic parser always works; where Chrome's built-in Prompt API (Gemini Nano)
+  is already installed, its answer (constrained to a JSON schema) is merged in. Nothing typed is sent anywhere.
+- **Guide notes** (`src/content/titleNotes.js`): synopses, moods, dialogue level, audience and content warnings,
+  written with AI at build time and committed (no run-time model costs). Shown in Ask and the guide's details.
+
+## Phase 4 (LiveDub: on-device AI subtitles and dubbing)
 
 - **LiveDub** (CC button in the player on any built-in channel): English subtitles, translated subtitles (Hindi,
   Spanish, French, German; plus Bengali, Tamil, Marathi, Japanese and Portuguese where Chrome's built-in translator
@@ -77,7 +89,7 @@ dragging or with arrow keys, rename, pick a colour, confirm rights, **Go live**.
 **Production**: security headers and CSP (`next.config.mjs`), robots, sitemap, Open Graph image, web manifest,
 designed 404 and error pages, `NEXT_PUBLIC_SITE_URL` for canonical URLs.
 
-Tests: 55 unit tests (`npm test`) and 38 Playwright tests against real Chrome (`npm run test:e2e`).
+Tests: 61 unit tests (`npm test`) and 40 Playwright tests against real Chrome (`npm run test:e2e`).
 
 ## Scripts
 

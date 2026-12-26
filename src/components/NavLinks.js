@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/", label: "Watch" },
   { href: "/guide", label: "Guide" },
   { href: "/library", label: "Library" },
+  { href: "/ask", label: "Ask" },
   { href: "/create", label: "Create" },
   { href: "/ads", label: "Ad Lab" },
 ];
