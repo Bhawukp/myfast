@@ -108,7 +108,8 @@ export function Guide({ serverNowMs }) {
         <div className={styles.headActions}>
           <p className={styles.note}>
             Every channel runs on one shared clock, so everyone sees the same
-            thing at the same moment.
+            thing at the same moment. The guide is pure arithmetic on that
+            clock, so it keeps working offline.
           </p>
           <button
             type="button"
@@ -176,17 +177,20 @@ export function Guide({ serverNowMs }) {
                   const still = a.item.titleId
                     ? stillFor(a.item.titleId)
                     : null;
-                  // A sliver (a programme clipped by the window edge) is too small to read or tap: draw
-                  // it, but keep it out of focus order and the accessibility tree.
+                  // Ended programmes and slivers (clipped by the window edge) are drawn for context but kept
+                  // out of focus order and the accessibility tree: there's nothing to do with them, and the
+                  // ended ones sit under the sticky channel column where they'd overlap its links.
                   const sliver = !live && minutes(to - from) < MIN_CELL_MIN;
-                  if (sliver) {
+                  if (sliver || past) {
                     return (
                       <li key={a.key} className={styles.slotItem} aria-hidden="true">
                         <span
                           className={styles.cell}
                           data-state={past ? "past" : "next"}
                           style={{ "--at": minutes(from - windowStart), "--len": minutes(to - from), "--progress": 0 }}
-                        />
+                        >
+                          {!sliver && <span className={styles.cellTitle}>{a.item.title}</span>}
+                        </span>
                       </li>
                     );
                   }

@@ -64,7 +64,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--kind);
+  color: var(--ink-2);
 }
 
 .kicker::before {

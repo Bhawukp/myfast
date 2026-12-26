@@ -6,7 +6,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BarsMark } from "@/components/BarsMark.js";
 import { StarIcon } from "@/components/icons.js";
 import { LiveDubButton, LiveDubPanel, useLiveDub } from "@/components/LiveDub.js";
+import { OnScreenRemote } from "@/components/OnScreenRemote.js";
 import { Player } from "@/components/Player.js";
+import { Reactions, WatchTogether } from "@/components/Together.js";
 import { LICENCES, titleById } from "@/content/library.js";
 import { stillFor } from "@/content/stills.js";
 import { formatClock, formatIn, useNow } from "@/lib/clock.js";
@@ -20,7 +22,8 @@ import { airingForTune, useAiring } from "@/lib/useAiring.js";
 import styles from "./Watch.module.css";
 
 const CUSTOM_ID = "custom";
-const DIGIT_COMMIT_MS = 1300;
+// Like a TV remote: about 2 s between digits (on-screen pads are tapped slower than keys are typed).
+const DIGIT_COMMIT_MS = 2000;
 
 const SHORTCUTS = [
   [["↑", "↓"], "Change channel"],
@@ -282,6 +285,7 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
               <ChannelOsd key={`osd-${activeId}`} channel={channel} custom={custom} digits={digits} miss={miss} />
               {!prefs.seenSwipeHint && lineupIds.length > 1 && <SwipeHint />}
               <LiveDubPanel dub={dub} />
+              {channel && <Reactions />}
             </>
           }
         />
@@ -348,6 +352,7 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
               </div>
             ))}
           </dl>
+          <OnScreenRemote />
         </aside>
         <MakeYourOwn />
       </div>
@@ -503,6 +508,7 @@ function NowPlaying({ channel, airing, nowMs }) {
           )}
         </p>
         <h1 className={`display ${styles.title}`}>{item.title}</h1>
+        <WatchTogether url={channel.kind === "user" ? `/c#${channel.payload}` : `/?ch=${channel.id}`} label={`${channel.number} ${channel.name}`} />
         {title ? (
           <>
             <p className={styles.logline}>{title.logline}</p>

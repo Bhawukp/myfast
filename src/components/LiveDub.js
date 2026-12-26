@@ -22,6 +22,7 @@ export function useLiveDub(channel) {
     let alive = true;
     // ?livedub (from the LiveDub ad) opens the panel once we know what this device can do.
     const wanted = new URLSearchParams(location.search).has("livedub");
+    applyCaptionSize(readCaptionSize());
     detectTier().then((t) => {
       if (!alive) return;
       setTier(t);
@@ -105,6 +106,49 @@ export function LiveDubButton({ dub }) {
       </span>
       <span className={styles.toggleText}>LiveDub</span>
     </button>
+  );
+}
+
+const SIZE_KEY = "myfast:caption-size";
+function readCaptionSize() {
+  try {
+    return localStorage.getItem(SIZE_KEY) ?? "m";
+  } catch {
+    return "m";
+  }
+}
+function applyCaptionSize(size) {
+  document.documentElement.dataset.captionSize = size;
+}
+
+/** Caption size, remembered on this device (S / M / L). */
+function CaptionSize() {
+  const [size, setSize] = useState(readCaptionSize);
+  const choose = (v) => {
+    setSize(v);
+    applyCaptionSize(v);
+    try {
+      localStorage.setItem(SIZE_KEY, v);
+    } catch {
+      // not remembered, still applied
+    }
+  };
+  return (
+    <fieldset className={styles.field}>
+      <legend className="label">Caption size</legend>
+      <div className={`${styles.segmented} ${styles.three}`} role="radiogroup" aria-label="Caption size">
+        {[
+          ["s", "Small"],
+          ["m", "Medium"],
+          ["l", "Large"],
+        ].map(([value, label]) => (
+          <label key={value} className={styles.option}>
+            <input type="radio" name="caption-size" value={value} checked={size === value} onChange={() => choose(value)} data-nav />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -238,6 +282,7 @@ export function LiveDubPanel({ dub }) {
               <dd className="tabular">{s?.cues ?? 0}</dd>
             </div>
           </dl>
+          <CaptionSize />
           <button type="button" className={styles.stop} onClick={dub.stop} data-nav>
             Turn off
           </button>

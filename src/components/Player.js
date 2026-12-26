@@ -21,6 +21,7 @@ import {
 import { now } from "@/lib/clock.js";
 import { formatRuntime } from "@/lib/manifest.js";
 import { describePlaybackError, LOAD_INTERRUPTED } from "@/lib/playerErrors.js";
+import { qoeBegin, qoeUpdate } from "@/lib/qoe.js";
 import styles from "./Player.module.css";
 
 const HIDE_AFTER_MS = 2800;
@@ -136,6 +137,9 @@ export function Player({
   const hideTimer = useRef(0);
   const clickTimer = useRef(0);
   const pointerRef = useRef(null);
+  const qoeRef = useRef(null);
+  const labelRef = useRef(label);
+  const stallRef = useRef(0);
 
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(null);
@@ -168,6 +172,7 @@ export function Player({
   useEffect(() => {
     soundRef.current = sound;
     startAtRef.current = startAt;
+    labelRef.current = label;
   });
 
   useEffect(() => {
@@ -184,11 +189,32 @@ export function Player({
       player = new shaka.Player();
       await player.attach(videoRef.current);
       if (cancelled) return player.destroy();
-      player.configure({ streaming: { bufferingGoal: 20, rebufferingGoal: 2 } });
-      player.addEventListener("buffering", (e) => setBuffering(e.buffering));
+      // CMCD: startup, buffer and bitrate travel with each segment request, as a CDN would want them.
+      player.configure({ streaming: { bufferingGoal: 20, rebufferingGoal: 2 }, cmcd: { enabled: true, useHeaders: false } });
+      player.addEventListener("buffering", (e) => {
+        setBuffering(e.buffering);
+        // A stall after playback started is a rebuffer; the initial load is startup.
+        const id = qoeRef.current;
+        if (e.buffering && videoRef.current?.currentTime > 0 && !videoRef.current.paused) stallRef.current = performance.now();
+        else if (!e.buffering && stallRef.current) {
+          const ms = performance.now() - stallRef.current;
+          stallRef.current = 0;
+          qoeUpdate(id, (q) => {
+            q.rebuffers++;
+            q.rebufferMs += ms;
+          });
+        }
+      });
+      // The first adaptation is the initial pick, not a switch.
+      player.addEventListener("adaptation", () =>
+        qoeUpdate(qoeRef.current, (q) => {
+          if (q.startupMs != null) q.switches++;
+        }),
+      );
       player.addEventListener("error", (e) => {
         const { code, category } = e.detail ?? {};
         setFailure({ id: loadIdRef.current, info: describePlaybackError({ code, category }) });
+        qoeUpdate(qoeRef.current, (q) => q.errors.push(String(code ?? "error")));
       });
       playerRef.current = player;
       setReady(true);
@@ -209,6 +235,7 @@ export function Player({
     let stale = false;
     zapStartRef.current = performance.now();
     loadIdRef.current = loadId;
+    qoeRef.current = qoeBegin({ label: labelRef.current, protocol, url: src });
     const preloaded = preloadsRef.current.get(loadId);
     preloadsRef.current.delete(loadId);
     (async () => {
@@ -279,6 +306,17 @@ export function Player({
         codecs: active ? [active.videoCodec, active.audioCodec].filter(Boolean).join(" · ") : null,
       });
       setHistory((h) => [...h.slice(-39), ahead]);
+      if (!video.paused) {
+        qoeUpdate(qoeRef.current, (q) => {
+          q.watchedSec += 1;
+          if (s.streamBandwidth > 0) {
+            q.bitrateSum += s.streamBandwidth;
+            q.bitrateSamples++;
+          }
+          q.dropped = s.droppedFrames || 0;
+          q.decoded = s.decodedFrames || 0;
+        });
+      }
       if (player.isLive()) {
         const range = player.seekRange();
         setLiveEdge({ behind: Math.max(0, range.end - video.currentTime), start: range.start, end: range.end });
@@ -472,7 +510,11 @@ export function Player({
           onPlaying={() => {
             setPlayingId(loadIdRef.current);
             if (!zapStartRef.current) return;
-            setZapMs(Math.round(performance.now() - zapStartRef.current));
+            const startup = Math.round(performance.now() - zapStartRef.current);
+            setZapMs(startup);
+            qoeUpdate(qoeRef.current, (q) => {
+              q.startupMs ??= startup;
+            });
             zapStartRef.current = 0;
           }}
           onVolumeChange={(e) => {
@@ -797,6 +839,9 @@ function StatsPanel({ stats, history, protocol, zapMs, warmZap, label, liveUrls,
           </dl>
         </>
       )}
+      <Link href="/qoe" className={styles.qoeLink} data-nav>
+        Quality history for every stream you&rsquo;ve watched →
+      </Link>
     </aside>
   );
 }

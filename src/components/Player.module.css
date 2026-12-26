@@ -871,3 +871,24 @@
   color: #fff;
   text-wrap: balance;
 }
+
+.qoeLink {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+:global(html[data-caption-size="s"]) .caption {
+  font-size: clamp(13px, 2.5cqi, 26px);
+}
+
+:global(html[data-caption-size="l"]) .caption {
+  font-size: clamp(19px, 4.4cqi, 48px);
+}
+
+@media (forced-colors: active) {
+  .caption {
+    border: 1px solid CanvasText;
+  }
+}

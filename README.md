@@ -5,7 +5,22 @@
 Free 24/7 TV channels in the browser, built from open-licence films, with on-device AI subtitles and dubbing (coming in later phases).
 Runs on free tiers only: Next.js on Vercel Hobby, Cloudflare Workers, Shaka Player and on-device inference.
 
-## Status: Phase 5 (AI programme guide and channel builder)
+## Status: Phase 6 (social, TV-grade polish) · all six phases done
+
+- **Watch together:** every viewer of a channel link is on the same second of one shared clock, so sharing the link
+  *is* the watch party (no host, no room, no server). **Reactions** float over the picture (kept on your screen).
+- **On-screen remote:** number pad, OK, CH ▲/▼, mute, info and guide, for touch screens and TV browsers. It sends the
+  same keys a physical remote does, so it runs through the exact keyboard/D-pad code paths.
+- **Stream quality (`/qoe`):** every tune-in records startup, rebuffers, ABR switches, average bitrate, dropped frames
+  and errors on the device; the dashboard shows median/p90 startup, rebuffer ratio, switches per hour, a startup chart
+  and a session table with **Diagnose in StreamDoctor**. Segment requests carry **CMCD**.
+- **Installable and offline:** a service worker (network-first for pages, never touching live playlists, media,
+  beacons or models) keeps the guide working offline; it's arithmetic on the shared clock.
+- **Accessibility pass:** guide cells that ended or are clipped are drawn but inert (fixes the touch-target overlap with
+  the sticky channel column; Lighthouse a11y 100 on every page), caption size S/M/L, forced-colors support for captions
+  and ad markers, contrast fixes.
+
+## Phase 5 (AI programme guide and channel builder)
 
 - **Ask (`/ask`):** type what you feel like ("something short and funny with no dialogue", "weird but not scary",
   "a beautiful film the kids can watch"). MyFAST shows what it understood as chips, ranks the library with the reasons
@@ -89,7 +104,7 @@ dragging or with arrow keys, rename, pick a colour, confirm rights, **Go live**.
 **Production**: security headers and CSP (`next.config.mjs`), robots, sitemap, Open Graph image, web manifest,
 designed 404 and error pages, `NEXT_PUBLIC_SITE_URL` for canonical URLs.
 
-Tests: 61 unit tests (`npm test`) and 40 Playwright tests against real Chrome (`npm run test:e2e`).
+Tests: 61 unit tests (`npm test`) and 45 Playwright tests against real Chrome (`npm run test:e2e`).
 
 ## Scripts
 

@@ -1,0 +1,113 @@
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: var(--space-3);
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.open:hover,
+.open:focus-visible {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.remote {
+  inset: auto clamp(12px, 3vw, 32px) clamp(12px, 3vw, 32px) auto;
+  width: 232px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 28px;
+  background: linear-gradient(180deg, var(--surface-3), var(--surface));
+  color: var(--ink);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.55);
+}
+
+.remote:popover-open {
+  display: grid;
+  gap: 12px;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.close {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: 18px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.key,
+.ch,
+.wide {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--dur-fast), transform var(--dur-fast);
+}
+
+.key:active,
+.ch:active,
+.wide:active {
+  transform: scale(0.94);
+  background: var(--surface-3);
+}
+
+.ok {
+  background: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bg);
+}
+
+.rocker,
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ch {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.wide {
+  min-height: 40px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}

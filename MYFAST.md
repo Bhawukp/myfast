@@ -1,7 +1,7 @@
 # MyFAST: project plan and agent handoff
 
 > **For the next agent: read the [Handoff](#handoff-start-here) section first.** The full product plan follows it.
-> Owner: Bhawuk Pahuja (@Bhawukp). Last updated 25 Dec 2026: Phase 2 done, Phase 3 next.
+> Owner: Bhawuk Pahuja (@Bhawukp). Last updated 26 Dec 2026: Phases 0–6 done; owner end-to-end testing next.
 
 ---
 
@@ -47,7 +47,7 @@
 | BYOV | `src/lib/userChannels.js` (channel ⇄ link payload, validation), `sources.js` (link normalising), `probe.js` (in-browser link checks) |
 | Prod | `next.config.mjs` (CSP + security headers; only `/embed` frameable), `robots.js`, `sitemap.js`, `opengraph-image.js`, `not-found.js`, `error.js`, `.env.example` |
 | Live | `src/lib/live/playlist.js` (HLS/DASH generator), `mediaIndex.js` (MPD parser), `src/app/live/[channel]/[file]/route.js`, `src/lib/media.js` (media base URL, live paths), `scripts/build-media-index.mjs` |
-| Tests | `tests/*.test.js` (61 unit) · `e2e/*.spec.js` (40 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
+| Tests | `tests/*.test.js` (61 unit) · `e2e/*.spec.js` (45 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
 
 ### Status
 - ✅ Phase 0 (foundations) · ✅ UI pass · ✅ Phase 1 (live linear TV, guide, BYOV creator, embeds, prod hardening). Owner tested Phase 1: works.
@@ -57,6 +57,8 @@
   captions** (Phase 4 is live on-device AI only); **skip the portfolio entry** (owner adds it; leave paste-ready text here).
 - ✅ **Phase 4 (LiveDub)**, 26 Dec 2026.
 - ✅ **Phase 5 (AI guide + channel builder)**, 26 Dec 2026.
+- ✅ **Phase 6 (social, TV polish, launch prep)**, 26 Dec 2026. **All planned phases 0–6 are done**; the owner tests
+  everything together next. Phases 7 (extension) and 8 (Creator Studio) are future work.
 
 ### Owner decisions for the next phases (25 Dec 2026)
 - **Work one phase at a time and stop**; the owner watches token usage. Keep sessions lean.
@@ -67,6 +69,30 @@
 - **Phase 6 realtime backend** (watch-together chat): ask the owner when Phase 6 starts (Cloudflare DO free tier was the plan).
 - Guide a11y: `target-size` flags cells partly under the sticky channel column (Lighthouse a11y 96 on /guide, also in
   Phase 1). Fix in Phase 6's accessibility pass by moving the channel column out of the scroll area.
+
+### Phase 6: what was built
+- Reactions (`src/components/Together.js`, local only by owner decision) + Watch together (copies/shares the channel
+  link; the shared clock is the sync).
+- On-screen remote (`OnScreenRemote.js`, native `popover`): dispatches real key events from `<body>`.
+- QoE: `src/lib/qoe.js` (sessions in localStorage, max 40), Player hooks (startup, rebuffer after first frame, ABR
+  switches after the initial pick, bitrate, dropped frames, errors), `cmcd: { enabled: true }` in Shaka, `/qoe` page.
+  StreamDoctor (https://streamdoctor-wheat.vercel.app) has no deep-link param, so the button copies the URL and opens
+  it. **Follow-up for StreamDoctor:** accept `?url=` to deep-link.
+- `public/sw.js` + `ServiceWorker.js` (production only): offline guide, installable PWA.
+- A11y: ended/clipped guide cells inert (Lighthouse guide a11y 96 → 100), caption size, forced-colors, Ad Lab contrast.
+- Lighthouse (mobile, this laptop, perf is CPU-bound): Watch 62/100/100/100, Guide 78/100/100/100, Library
+  91/100/100/100, Ask 89/100/100/100, Ad Lab 92/100*/100/100 (*after the contrast fix), QoE 90/100/100/100.
+- **Not done, honestly:** LG webOS / Samsung Tizen emulator runs (SDKs not installed here) and the legacy-TV build
+  (es2021 vs full Shaka bundle decision still open); Watch-page perf (load Shaka after idle) is the next perf lever.
+
+### Portfolio entry (paste into the portfolio's `src/content/projects.js`)
+> **MyFAST**: free 24/7 TV channels in the browser. A deterministic scheduler and per-request manifest stitching turn
+> open-licence films into real live HLS/DASH streams with a 30-minute DVR; ad breaks are server-side inserted with
+> real SCTE-35 cues, measured with VAST beacons and compared live against HLS Interstitials and Google IMA client-side
+> ads. LiveDub transcribes and translates programme audio *ahead of the playhead* with Whisper on WebGPU, entirely
+> on the viewer's device, and can dub it with speech synthesis. Plain-language search and "describe a channel" run
+> on-device too. Next.js 16 · Shaka Player · Shaka Packager/ffmpeg · transformers.js · Vercel + GitHub Pages · ₹0.
+> Tags: Streaming, Video engineering, On-device AI, Next.js. Links: live site, GitHub (Bhawukp/myfast), media repo.
 
 ### Phase 5: what was built
 - `src/content/titleNotes.js`: build-time AI notes (synopsis, moods, topics, dialogue, audience, warnings), committed.
@@ -351,7 +377,7 @@ A one-shot launch post is the pattern that didn't work for StreamDoctor.
 - Optional: expose channel tools via **WebMCP** so browser agents can "put on the space channel."
 - **Exit:** "Describe a channel and it goes live."
 
-### Phase 6: Social, TV-grade polish and launch (≈ weeks 11–13)
+### Phase 6: Social, TV-grade polish and launch (≈ weeks 11–13) · ✅ DONE (26 Dec 2026, see "what was built" for scope)
 - **Watch together:** a shared clock means everyone is already in sync. Add emoji reactions/chat
   via Durable Objects free tier.
 - PWA install, offline guide, remote-control on-screen UI.
