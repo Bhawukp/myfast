@@ -5,7 +5,24 @@
 Free 24/7 TV channels in the browser, built from open-licence films, with on-device AI subtitles and dubbing (coming in later phases).
 Runs on free tiers only: Next.js on Vercel Hobby, Cloudflare Workers, Shaka Player and on-device inference.
 
-## Status: Phase 6 (social, TV-grade polish) · all six phases done
+## Status: all eight phases built
+
+### Phase 8: Creator Studio (`/studio`)
+Creators open their own video in the browser, add things to it, and save an MP4. Nothing is uploaded.
+- **Ad breaks:** a sponsor card from three designs, or their own clip. The Studio scans the video for scene changes and
+  pauses and suggests natural places for a break. An optional "Sponsored" label and a disclosure reminder are built in.
+- **Messages:** name tag, call to action, QR code, product with price. Drag them on the timeline or use the arrow keys.
+- **Subtitles and dub:** LiveDub listens to English speech and writes editable subtitles in ten languages; a recorded dub
+  works in English, Spanish, French and Portuguese (Supertonic TTS 2, OpenRAIL-M licence).
+- **Export:** wide, tall or square at 720p (H.264 + AAC). WebCodecs through Mediabunny, in a worker, streamed to disk with
+  a fallback to memory. About 4x real time on a slow laptop. Tall crops follow the action, scene by scene.
+
+### Phase 7: LiveDub browser extension (`extension/`, page at `/livedub`)
+Subtitles or a spoken dub for videos on **any** website, for Chrome, Edge and Brave 116+. Whisper and translation run in an
+offscreen document on the viewer's GPU or CPU. Build it with `npm run extension`, then load `extension/dist` unpacked. The zip
+is attached to the GitHub releases. Not for Firefox (no tab capture or offscreen documents) or copy-protected video.
+
+### Phase 6: social, TV-grade polish
 
 - **Watch together:** every viewer of a channel link is on the same second of one shared clock, so sharing the link
   *is* the watch party (no host, no room, no server). **Reactions** float over the picture (kept on your screen).
@@ -104,7 +121,7 @@ dragging or with arrow keys, rename, pick a colour, confirm rights, **Go live**.
 **Production**: security headers and CSP (`next.config.mjs`), robots, sitemap, Open Graph image, web manifest,
 designed 404 and error pages, `NEXT_PUBLIC_SITE_URL` for canonical URLs.
 
-Tests: 61 unit tests (`npm test`) and 45 Playwright tests against real Chrome (`npm run test:e2e`).
+Tests: 74 unit tests (`npm test`) and 52 Playwright tests against real Chrome (`npm run test:e2e`).
 
 ## Scripts
 
@@ -118,6 +135,7 @@ Tests: 61 unit tests (`npm test`) and 45 Playwright tests against real Chrome (`
 | `npm run probe` | Checks every ready stream: HTTP status, CORS and real duration vs `runtimeSec` |
 | `npm run media:package -- <file> <id> [--seconds N]` | Packages a source video to `media/<id>/` (CMAF, HLS + DASH) |
 | `npm run media:ads` | Renders and packages the house ads, channel idents and break bumpers (needs the source films in `media/.src/`) |
+| `npm run extension` | Builds the LiveDub browser extension into `extension/dist` and a zip |
 | `npm run media:serve` | Serves `media/` on :4100 with CORS, like the production host (e2e tests need it) |
 | `bash scripts/make-stills.sh` | Extracts key-art stills from the films into `src/assets/stills/` |
 

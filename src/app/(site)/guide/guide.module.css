@@ -518,3 +518,18 @@
   margin-right: 6px;
   color: var(--bar-yellow);
 }
+
+.tick[data-covered] {
+  color: transparent;
+}
+
+/* Ended programmes slide under the channel column: keep the title readable beside it, or drop it */
+.cell[data-state="past"] {
+  overflow: clip;
+}
+
+.cell[data-state="past"] .cellTitle {
+  position: sticky;
+  left: calc(var(--chw) + 12px);
+  max-width: max-content;
+}

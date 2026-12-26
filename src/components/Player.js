@@ -706,14 +706,16 @@ export function Player({
                   {quality}
                 </span>
               )}
-              <IconButton label="Stats for nerds" shortcut="I" onClick={() => setStatsOpen((o) => !o)} pressed={statsOpen}>
-                <StatsIcon />
-              </IconButton>
-              {pipSupported && (
-                <IconButton label="Picture in picture" shortcut="P" onClick={togglePip} disabled={!showPicture}>
-                  <PipIcon />
+              <span className={styles.wideOnly}>
+                <IconButton label="Stats for nerds" shortcut="I" onClick={() => setStatsOpen((o) => !o)} pressed={statsOpen}>
+                  <StatsIcon />
                 </IconButton>
-              )}
+                {pipSupported && (
+                  <IconButton label="Picture in picture" shortcut="P" onClick={togglePip} disabled={!showPicture}>
+                    <PipIcon />
+                  </IconButton>
+                )}
+              </span>
               <IconButton label={fullscreen ? "Exit full screen" : "Full screen"} shortcut="F" onClick={() => toggleFullscreen(frameRef.current, videoRef.current)}>
                 {fullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
               </IconButton>

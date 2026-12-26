@@ -129,6 +129,7 @@
 
 .sessions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -137,6 +138,7 @@
 }
 
 .tableWrap {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 12px;

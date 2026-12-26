@@ -141,6 +141,8 @@ export function Guide({ serverNowMs }) {
                 key={t}
                 className={`tabular ${styles.tick}`}
                 style={{ "--at": minutes(t - windowStart) }}
+                // The "now" flag sits on the ruler too: hide the label it would cover.
+                data-covered={(t > nowMs - 2 * 60_000 && t - nowMs < 7 * 60_000) || undefined}
               >
                 {localNowMs ? formatClock(t) : ""}
               </span>

@@ -154,7 +154,6 @@
 .art {
   position: relative;
   min-height: 160px;
-  aspect-ratio: 16 / 9;
   background: var(--surface-2);
 }
 

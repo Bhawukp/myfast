@@ -170,7 +170,8 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
     setMiss(null);
     clearTimeout(digitTimer.current);
     if (next.length === 3) commitDigits();
-    else digitTimer.current = setTimeout(commitDigits, DIGIT_COMMIT_MS);
+    // The on-screen pad is tapped slowly and has an OK button, so it waits longer.
+    else digitTimer.current = setTimeout(commitDigits, document.querySelector("#remote:popover-open") ? DIGIT_COMMIT_MS * 2.5 : DIGIT_COMMIT_MS);
   }
 
   const onKey = useEffectEvent((e) => {
@@ -352,7 +353,9 @@ export function Watch({ serverNowMs = null, initialChannelId = null, customSrc =
               </div>
             ))}
           </dl>
-          <OnScreenRemote />
+          <div className={styles.remoteRow}>
+            <OnScreenRemote />
+          </div>
         </aside>
         <MakeYourOwn />
       </div>

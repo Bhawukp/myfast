@@ -1,7 +1,7 @@
 # MyFAST: project plan and agent handoff
 
 > **For the next agent: read the [Handoff](#handoff-start-here) section first.** The full product plan follows it.
-> Owner: Bhawuk Pahuja (@Bhawukp). Last updated 26 Dec 2026: Phases 0–6 done; owner end-to-end testing next.
+> Owner: Bhawuk Pahuja (@Bhawukp). Last updated 26 Dec 2026: Phases 0–8 done.
 
 ---
 
@@ -47,7 +47,7 @@
 | BYOV | `src/lib/userChannels.js` (channel ⇄ link payload, validation), `sources.js` (link normalising), `probe.js` (in-browser link checks) |
 | Prod | `next.config.mjs` (CSP + security headers; only `/embed` frameable), `robots.js`, `sitemap.js`, `opengraph-image.js`, `not-found.js`, `error.js`, `.env.example` |
 | Live | `src/lib/live/playlist.js` (HLS/DASH generator), `mediaIndex.js` (MPD parser), `src/app/live/[channel]/[file]/route.js`, `src/lib/media.js` (media base URL, live paths), `scripts/build-media-index.mjs` |
-| Tests | `tests/*.test.js` (61 unit) · `e2e/*.spec.js` (45 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
+| Tests | `tests/*.test.js` (74 unit) · `e2e/*.spec.js` (52 Playwright; `e2e/schedule.js` uses the app's own lineup so assertions are time-independent) |
 
 ### Status
 - ✅ Phase 0 (foundations) · ✅ UI pass · ✅ Phase 1 (live linear TV, guide, BYOV creator, embeds, prod hardening). Owner tested Phase 1: works.
@@ -57,8 +57,9 @@
   captions** (Phase 4 is live on-device AI only); **skip the portfolio entry** (owner adds it; leave paste-ready text here).
 - ✅ **Phase 4 (LiveDub)**, 26 Dec 2026.
 - ✅ **Phase 5 (AI guide + channel builder)**, 26 Dec 2026.
-- ✅ **Phase 6 (social, TV polish, launch prep)**, 26 Dec 2026. **All planned phases 0–6 are done**; the owner tests
-  everything together next. Phases 7 (extension) and 8 (Creator Studio) are future work.
+- ✅ **Phase 6 (social, TV polish, launch prep)**, 26 Dec 2026. Owner tested: most things in place.
+- ✅ **Phase 7 (LiveDub extension)**, ✅ **Phase 8 (Creator Studio)** and a UI pass, 26 Dec 2026.
+- **Deployment:** GitHub shows no Vercel deployment for this repo, so pushing does not deploy it. Import it once at vercel.com.
 
 ### Owner decisions for the next phases (25 Dec 2026)
 - **Work one phase at a time and stop**; the owner watches token usage. Keep sessions lean.
@@ -69,6 +70,32 @@
 - **Phase 6 realtime backend** (watch-together chat): ask the owner when Phase 6 starts (Cloudflare DO free tier was the plan).
 - Guide a11y: `target-size` flags cells partly under the sticky channel column (Lighthouse a11y 96 on /guide, also in
   Phase 1). Fix in Phase 6's accessibility pass by moving the channel column out of the scroll area.
+
+### Phase 8: what was built
+- `src/lib/studio/project.js` (pure: timeline, slot suggestions, scene cuts, captions, audio mixing), `render.js` (one canvas
+  renderer for preview **and** export), `preview.js`, `studio.worker.js` (Mediabunny: analyse + export). UI in `app/(site)/studio/`.
+- Everything is anchored in source time; breaks push the rest later. Export is 720p by owner decision (small files).
+- Exports go to OPFS and restart in memory if the disk quota runs out (seen for real once the AI models were cached).
+- Differences from the plan: no ffmpeg.wasm (30 MB, GPL x264); browsers without an H.264 encoder get HEVC/VP9/AV1 in MP4,
+  and AAC comes from Mediabunny's WASM encoder. No pause/resume of an export. No waveform zoom. An exported video can't
+  become a channel in one click, because channels need a hosted link.
+- Dub: `speechSynthesis` can't be recorded, so it uses Supertonic TTS 2 (260 MB, no Hindi or German voice).
+
+### Phase 7: what was built
+- `src/lib/livedub/core.js` is the shared engine (languages, tier, `Translation`, `Recognizer`, `Segmenter`, `tidy`), used by the
+  app, `extension/` and the Studio. `scripts/build-extension.mjs` bundles with esbuild and ships ONNX Runtime's wasm.
+- Two ways in: toolbar/shortcut uses `tabCapture`; the button on the video uses `captureStream()` (re-attached after seeks
+  and loops, because browsers end the captured track then). Captions sit in a popover, above full-screen video.
+- Measured on this laptop's GPU: Whisper base at 3x real time, captions about 2.5 s behind speech.
+- **Hindi quality:** the fallback model (Opus-MT en-hi) is weak. Chrome's own translator is far better; its language pack is
+  requested on the click that turns LiveDub on.
+- Fixed for the app too: translating several lines in one batch made the model ramble ("Tom........"); it now goes line by line.
+- Test note: Google Chrome ignores `--load-extension`, so `e2e/extension.spec.js` needs `npx playwright install chromium`.
+- Publishing to Edge Add-ons (free) or the Chrome Web Store ($5) needs the owner's account.
+
+### UI pass (26 Dec 2026)
+- Phone: bottom tab bar + More; the full-screen button had been pushed off-screen by Restart and LiveDub (fixed); LiveDub opens as
+  a sheet; no page scrolls sideways (`e2e/layout.spec.js`). Desktop: More menu, wider layout on big monitors.
 
 ### Phase 6: what was built
 - Reactions (`src/components/Together.js`, local only by owner decision) + Watch together (copies/shares the channel
@@ -388,7 +415,7 @@ A one-shot launch post is the pattern that didn't work for StreamDoctor.
 - Add the project to the portfolio (`src/content/projects.js`) with commentary entries.
 - **Exit:** final launch video + write-up of the whole architecture.
 
-### Phase 7: LiveDub browser extension (≈ weeks 13–15) · *widest-reach feature*
+### Phase 7: LiveDub browser extension (≈ weeks 13–15) · *widest-reach feature* · ✅ DONE (26 Dec 2026)
 - Extract the Phase 4 engine into a shared package (`livedub-core`) used by both the app and the extension.
 - Manifest V3 extension: detects `<video>` on any page and adds a small "LiveDub" button.
 - Audio via `chrome.tabCapture` (works regardless of page CORS); Whisper + translation run in an
@@ -401,7 +428,7 @@ A one-shot launch post is the pattern that didn't work for StreamDoctor.
   add it later if you choose.
 - **Exit:** "Any video on the web, subtitled in your language, without leaving your laptop."
 
-### Phase 8: Creator Studio, ads and messages baked into your video (≈ weeks 15–18)
+### Phase 8: Creator Studio, ads and messages baked into your video (≈ weeks 15–18) · ✅ DONE (26 Dec 2026)
 Creators add **their own** sponsor clips, promos or social messages at the times they choose,
 then download a watermarked MP4 to share anywhere. The same "ad break" model as Phase 3, but
 baked into a file instead of stitched into a live stream.

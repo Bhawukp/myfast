@@ -157,6 +157,12 @@ const fmt = (x, digits = 1) => (x == null || !Number.isFinite(x) ? "–" : x.toF
 export function LiveDubPanel({ dub }) {
   const [target, setTarget] = useState("hi");
   const [mode, setMode] = useState("subtitles");
+  // On a phone the picture is too small to hold the panel, so it opens as a sheet over the page.
+  const asSheet = (el) => {
+    if (!el || el.matches(":popover-open") || !matchMedia("(max-width: 699px)").matches || document.fullscreenElement) return;
+    el.popover = "manual";
+    el.showPopover();
+  };
   if (!dub.enabled || !dub.open) return null;
   const e = dub.engine;
   const st = e?.state;
@@ -166,7 +172,7 @@ export function LiveDubPanel({ dub }) {
   const s = e?.summary();
 
   return (
-    <section id="livedub-panel" className={styles.panel} aria-labelledby="livedub-title" data-controls>
+    <section id="livedub-panel" ref={asSheet} className={styles.panel} aria-labelledby="livedub-title" data-controls>
       <header className={styles.head}>
         <div>
           <p className={`label ${styles.kicker}`}>On-device AI</p>

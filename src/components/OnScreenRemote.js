@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MutedIcon } from "@/components/icons.js";
 import styles from "./OnScreenRemote.module.css";
 
 /**
@@ -30,7 +31,7 @@ export function OnScreenRemote() {
             </button>
           ))}
           <button type="button" className={styles.key} onClick={() => press("m")} aria-label="Mute or unmute" data-nav>
-            🔇
+            <MutedIcon />
           </button>
           <button type="button" className={styles.key} onClick={() => press("0")} aria-label="Digit 0" data-nav>
             0

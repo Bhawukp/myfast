@@ -426,6 +426,16 @@
   display: grid;
 }
 
+.remoteRow {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+@media (hover: none) {
+  .remoteRow {
+    padding-top: var(--space-4);
+  }
+}
+
 /* ---------- Coming soon teaser ---------- */
 .teaser {
   display: grid;
@@ -583,7 +593,7 @@
 
 .swipeHint {
   position: absolute;
-  top: 50%;
+  top: 38%;
   left: 50%;
   z-index: 4;
   display: inline-flex;
@@ -971,4 +981,10 @@
 
 .guideLink:hover span {
   transform: translateX(3px);
+}
+
+@media (max-width: 699px) {
+  .toast {
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-3));
+  }
 }

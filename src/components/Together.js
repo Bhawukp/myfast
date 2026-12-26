@@ -64,14 +64,18 @@ export function WatchTogether({ url, label }) {
   return (
     <div className={styles.together}>
       <button type="button" className={styles.share} onClick={share} data-nav>
-        <span aria-hidden="true">👥</span> Watch together
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 20c.4-4 3-6 6.5-6s6.1 2 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3c2 .8 3.2 2.6 3.5 5.7" />
+        </svg>
+        Watch together
       </button>
       <p className={styles.hint} role="status">
         {state === "copied"
-          ? "Link copied. Anyone who opens it lands on this exact second: the whole channel runs on one shared clock."
+          ? "Link copied. Whoever opens it joins at this exact second."
           : state === "failed"
             ? "Couldn't copy. Share this page's address: it's already in sync for everyone."
-            : "Everyone on the link sees the same second. No host, no sync server."}
+            : "Send the link. Everyone who opens it is on the same second as you."}
       </p>
     </div>
   );

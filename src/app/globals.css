@@ -112,6 +112,7 @@ a,
   letter-spacing: -0.005em;
   line-height: 0.95;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 
 .tabular {
@@ -151,6 +152,20 @@ a,
   border-top: 1px solid var(--line);
   color: var(--ink-3);
   font-size: var(--step--1);
+}
+
+/* Big desktop monitors: use the room (TVs get the zoomed layout below instead) */
+@media (min-width: 1700px) {
+  :root:not([data-device="tv"]) {
+    --max: 1680px;
+  }
+}
+
+/* Room for the phone tab bar */
+@media (max-width: 699px) {
+  body {
+    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  }
 }
 
 /* 10-foot UI: a 1920px TV gets the 1280px desktop layout at 1.5x, so type and targets read from the sofa */

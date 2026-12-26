@@ -4,7 +4,8 @@
  * - Hashed build assets and fonts: cache first (they never change under the same URL).
  * - Never cached: live playlists, beacons, media segments, AI models (other hosts), anything non-GET.
  */
-const VERSION = "myfast-v1";
+const VERSION = "myfast-v2";
+const MAX_ENTRIES = 220;
 const SHELL = ["/guide", "/library"];
 
 self.addEventListener("install", (event) => {
@@ -26,6 +27,15 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** Keeps the newest files only, so old deploys' assets don't pile up on the viewer's disk. */
+async function store(req, res) {
+  const cache = await caches.open(VERSION);
+  await cache.put(req, res);
+  const keys = await cache.keys();
+  const extra = keys.filter((k) => new URL(k.url).pathname.startsWith("/_next/")).slice(0, Math.max(0, keys.length - MAX_ENTRIES));
+  await Promise.all(extra.map((k) => cache.delete(k)));
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
@@ -36,7 +46,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
+          if (res.ok) {
+            // Copy before the page reads the body: a used response can't be cloned.
+            const copy = res.clone();
+            event.waitUntil(caches.open(VERSION).then((c) => c.put(req, copy)));
+          }
           return res;
         })
         .catch(async () => (await caches.match(req)) || (await caches.match("/guide")) || Response.error()),
@@ -52,7 +66,7 @@ self.addEventListener("fetch", (event) => {
           fetch(req).then((res) => {
             if (res.ok) {
               const copy = res.clone();
-              caches.open(VERSION).then((c) => c.put(req, copy));
+              event.waitUntil(store(req, copy));
             }
             return res;
           }),

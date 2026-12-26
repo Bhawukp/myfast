@@ -228,6 +228,7 @@
 }
 
 .tableWrap {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 12px;

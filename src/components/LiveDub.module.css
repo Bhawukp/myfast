@@ -254,6 +254,17 @@
   color: var(--ink);
 }
 
+.panel:popover-open {
+  position: fixed;
+  inset: auto 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  width: auto;
+  max-height: 72svh;
+  margin: 0;
+  border-radius: 18px 18px 0 0;
+  border-inline: 0;
+  color: var(--ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .panel {
     animation: none;

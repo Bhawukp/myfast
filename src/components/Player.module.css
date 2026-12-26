@@ -3,6 +3,13 @@
   isolation: isolate;
 }
 
+/* The glow is wider than the picture: never let it widen a phone's page */
+@media (max-width: 1099px) {
+  .root {
+    overflow-x: clip;
+  }
+}
+
 /* Ambient light */
 .ambient {
   position: absolute;
@@ -484,14 +491,25 @@
 
 @container (max-width: 560px) {
   .ch,
-  .timeTotal,
-  .quality {
+  .time,
+  .quality,
+  .wideOnly {
     display: none;
   }
 }
 
 @container (max-width: 400px) {
   .zapGroup {
+    display: none;
+  }
+}
+
+.wideOnly {
+  display: contents;
+}
+
+@container (max-width: 560px) {
+  .wideOnly {
     display: none;
   }
 }
